@@ -8,10 +8,9 @@ import {
   FiAlertTriangle,
   FiBarChart2,
   FiDownload,
-  FiLink,
   FiRefreshCw,
   FiTrendingUp,
-  FiUsers,
+  FiUsers
 } from "react-icons/fi";
 import {
   CartesianGrid,
@@ -318,15 +317,6 @@ export default function EstadisticasPage() {
                 icon: <FiDownload size={13} aria-hidden="true" />,
                 onClick: () => void exportarExcelResponsables(),
                 disabled: exportandoResponsables,
-              },
-              {
-                label: "Copiar enlace",
-                detalle: "De esta vista",
-                tono: "gris",
-                icon: <FiLink size={13} aria-hidden="true" />,
-                onClick: () => {
-                  void navigator.clipboard?.writeText(window.location.href).then(() => toastInfo("Enlace copiado."));
-                },
               },
             ]}
           />

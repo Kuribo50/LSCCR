@@ -10,7 +10,6 @@ import {
   FiEdit2,
   FiPlus,
   FiArrowLeft,
-  FiLink,
   FiChevronDown,
   FiChevronUp,
   FiFilter,
@@ -26,7 +25,7 @@ import {
   FiX,
   FiZap,
   FiCheck,
-  FiLogIn,
+  FiLogIn
 } from "react-icons/fi";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -51,7 +50,6 @@ import type {
 } from "@/lib/types";
 import { formatearRut, limpiarRut } from "@/lib/rut";
 import { puedeRevisarCarga } from "@/lib/roles";
-import CompletarTelefonos from "@/components/CompletarTelefonos";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import FiltroPildoras from "@/components/FiltroPildoras";
 import Autocompletar from "@/components/Autocompletar";
@@ -942,7 +940,7 @@ function RevisionImportacion() {
                   className="ccr-control-input w-full pl-9 pr-3"
                 />
               </div>
-              <div className="order-1 w-40 shrink-0">
+              <div className="order-1 w-fit shrink-0">
                 <FiltroPildoras
                   ariaLabel="Filtrar por tipo de observación"
                   valor={tipo === "TODOS" ? "" : tipo}
@@ -995,15 +993,6 @@ function RevisionImportacion() {
                       tono: "verde",
                       icon: <FiArrowLeft size={13} aria-hidden="true" />,
                       onClick: () => router.push("/importar"),
-                    },
-                    {
-                      label: "Copiar enlace",
-                      detalle: "De esta vista",
-                      tono: "gris",
-                      icon: <FiLink size={13} aria-hidden="true" />,
-                      onClick: () => {
-                        void navigator.clipboard?.writeText(window.location.href).then(() => toast.info("Enlace copiado."));
-                      },
                     },
                   ]}
                 />
@@ -1929,9 +1918,6 @@ function RevisionImportacion() {
         );
       })()}
       </AnimatePresence>
-
-      {/* El encargado completa también los teléfonos que faltan (no entra a Importar). */}
-      <CompletarTelefonos />
 
       {fichaPaciente && user && (
         <FichaPaciente

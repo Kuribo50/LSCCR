@@ -24,8 +24,9 @@ import {
 import type { Column, FilterFn, VisibilityState } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEntradaFilas } from "@/lib/useEntradaFilas";
-import { FiChevronDown, FiChevronUp, FiDownload, FiFilter, FiLink, FiMail, FiPhone, FiPhoneCall, FiUpload, FiRefreshCw, FiSearch, FiUser, FiX } from "react-icons/fi";
-import { motion } from "framer-motion";
+import { FiChevronDown, FiChevronUp, FiDownload, FiFilter, FiRefreshCw, FiSearch, FiX } from "react-icons/fi";
+import { AnimatePresence, motion } from "framer-motion";
+import AsignarContactoModal from "@/components/AsignarContactoModal";
 import { TONO_CATEGORIA } from "@/components/AgendaGrid";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import MenuAcciones from "@/components/MenuAcciones";
@@ -38,7 +39,7 @@ import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/errors";
 import { usePersistentTableState } from "@/lib/tables/usePersistentTableState";
 import { useAPI, unwrapResults } from "@/lib/swr";
-import type { Categoria, Estado, Paciente, PaginatedResponse, Prioridad } from "@/lib/types";
+import type { Categoria, Estado, Paciente, PaginatedResponse, Prioridad, RiesgoNivel } from "@/lib/types";
 import { CATEGORIA_LABELS, ESTADO_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import {
   normalizeRut,
@@ -59,6 +60,7 @@ import FilterPopover, {
 } from "@/components/FilterPopover";
 import dynamic from "next/dynamic";
 import BadgePrioridad from "@/components/BadgePrioridad";
+import BadgeRiesgo, { etiquetaRiesgo, ORDEN_RIESGO } from "@/components/BadgeRiesgo";
 import BadgeDias from "@/components/BadgeDias";
 import LoaderKine from "@/components/LoaderKine";
 import EmptyState from "@/components/EmptyState";
@@ -90,6 +92,8 @@ type WaitlistRow = {
   fecha_ingreso: string | null;
   prioridad: Prioridad;
   prioridadLabel: string;
+  riesgo: RiesgoNivel | null;
+  riesgoLabel: string;
   categoria: Categoria;
   categoriaLabel: string;
   estado: Estado;
@@ -104,7 +108,6 @@ type FilterQueryState = Record<string, string>;
 type AssignContactDraft = {
   telefono: string;
   telefono_recados: string;
-  email: string;
   observaciones: string;
 };
 type QuickFilterState = {
@@ -141,6 +144,7 @@ const BASE_COLUMN_VISIBILITY: VisibilityState = {
   diagnostico: true,
   fecha_ingreso: true,
   prioridadLabel: true,
+  riesgoLabel: true,
   categoriaLabel: true,
   dias_en_lista: true,
   acciones: true,
@@ -165,6 +169,7 @@ function getResponsiveColumnVisibility(width: number): VisibilityState {
       diagnostico: false,
       fecha_ingreso: false,
       prioridadLabel: false,
+      riesgoLabel: false,
       categoriaLabel: false,
     };
   }
@@ -199,6 +204,7 @@ function getCompactColumnSizing(isAdmin: boolean): Record<string, number> {
     diagnostico: 150,
     fecha_ingreso: 96,
     prioridadLabel: 100,
+    riesgoLabel: 92,
     categoriaLabel: 128,
     dias_en_lista: 76,
   };
@@ -221,7 +227,6 @@ export default function ListaEsperaPage() {
   const [asignarContacto, setAsignarContacto] = useState<AssignContactDraft>({
     telefono: "",
     telefono_recados: "",
-    email: "",
     observaciones: "",
   });
   const [asignarError, setAsignarError] = useState("");
@@ -257,6 +262,7 @@ export default function ListaEsperaPage() {
         "edad",
         "categoriaLabel",
         "prioridadLabel",
+        "riesgoLabel",
         "dias_en_lista",
         "responsable",
         "sector_cesfam",
@@ -377,8 +383,14 @@ export default function ListaEsperaPage() {
     setColumnOrder((prev) => {
       if (!prev.length) return prev;
       // Las acciones viven en la ficha del paciente; la tabla no tiene esa columna.
-      if (!prev.includes("acciones")) return prev;
-      return prev.filter((id) => id !== "acciones");
+      let next = prev.includes("acciones") ? prev.filter((id) => id !== "acciones") : prev;
+      // Un orden guardado antes de existir la columna Riesgo la dejaría al final:
+      // se ubica junto a Prioridad.
+      if (!next.includes("riesgoLabel")) {
+        const i = next.indexOf("prioridadLabel");
+        next = i >= 0 ? [...next.slice(0, i + 1), "riesgoLabel", ...next.slice(i + 1)] : [...next, "riesgoLabel"];
+      }
+      return next;
     });
   }, [hasHydrated, setColumnOrder]);
 
@@ -578,6 +590,8 @@ export default function ListaEsperaPage() {
           fecha_ingreso: patient.fecha_ingreso ?? patient.fecha_derivacion ?? null,
           prioridad: patient.prioridad,
           prioridadLabel: toCapitalizedWords(prioridadLabel),
+          riesgo: patient.riesgo_nivel ?? null,
+          riesgoLabel: etiquetaRiesgo(patient.riesgo_nivel),
           categoria: patient.categoria,
           categoriaLabel: toCapitalizedWords(categoriaLabel),
           estado: patient.estado,
@@ -756,6 +770,19 @@ export default function ListaEsperaPage() {
           <BadgePrioridad prioridad={info.row.original.prioridad} />
         ),
       }),
+      columnHelper.accessor("riesgoLabel", {
+        header: "Riesgo",
+        enableColumnFilter: true,
+        filterFn: multiSelectFilter,
+        enableResizing: true,
+        size: 96,
+        minSize: 84,
+        // Alto primero; los que no se evalúan (egresados) al final.
+        sortingFn: (a, b) =>
+          (a.original.riesgo ? ORDEN_RIESGO[a.original.riesgo] : 9) - (b.original.riesgo ? ORDEN_RIESGO[b.original.riesgo] : 9),
+        meta: { label: "Riesgo de abandono", filterable: true } satisfies ColumnMeta,
+        cell: (info) => <BadgeRiesgo nivel={info.row.original.riesgo} factores={info.row.original.patient.riesgo_factores} />,
+      }),
       columnHelper.accessor("categoriaLabel", {
         header: "Categoría",
         enableColumnFilter: true,
@@ -890,7 +917,6 @@ export default function ListaEsperaPage() {
     setAsignarContacto({
       telefono: p.telefono ?? "",
       telefono_recados: p.telefono_recados ?? "",
-      email: p.email ?? "",
       observaciones: "",
     });
     setAsignarError("");
@@ -901,15 +927,7 @@ export default function ListaEsperaPage() {
 
     const telefono = asignarContacto.telefono.trim();
     const telefonoRecados = asignarContacto.telefono_recados.trim();
-    const email = asignarContacto.email.trim();
     const observacionExtra = asignarContacto.observaciones.trim();
-
-    if (email && !/^\S+@\S+\.\S+$/.test(email)) {
-      const message = "El email no tiene un formato válido.";
-      setAsignarError(message);
-      toastInfo(message);
-      return;
-    }
 
     const nombrePaciente = asignarPaciente.nombre;
     setAsignando(asignarPaciente.id);
@@ -919,11 +937,9 @@ export default function ListaEsperaPage() {
       const payload: Partial<Paciente> & {
         telefono: string;
         telefono_recados: string;
-        email: string;
       } = {
         telefono,
         telefono_recados: telefonoRecados,
-        email,
       };
 
       await api.patch<Paciente>(`/pacientes/${asignarPaciente.id}/`, payload);
@@ -1109,29 +1125,6 @@ export default function ListaEsperaPage() {
                     icon: <FiDownload size={13} aria-hidden="true" />,
                     onClick: () => void exportarExcel(),
                     disabled: exportando,
-                  },
-                  {
-                    label: "Copiar enlace",
-                    detalle: "De esta vista con sus filtros",
-                    tono: "gris",
-                    icon: <FiLink size={13} aria-hidden="true" />,
-                    onClick: () => {
-                      void navigator.clipboard?.writeText(window.location.href).then(() => toastInfo("Enlace copiado."));
-                    },
-                  },
-                  {
-                    label: "Ir a Llamados",
-                    detalle: "Pacientes por contactar",
-                    tono: "gris",
-                    icon: <FiPhoneCall size={13} aria-hidden="true" />,
-                    onClick: () => router.push("/llamados"),
-                  },
-                  {
-                    label: "Importar carga",
-                    detalle: "Subir una nueva planilla",
-                    tono: "gris",
-                    icon: <FiUpload size={13} aria-hidden="true" />,
-                    onClick: () => router.push("/importar"),
                   },
                 ]}
               />
@@ -1462,8 +1455,10 @@ export default function ListaEsperaPage() {
       </section>
       )}
 
-      {asignarPaciente && (
+      <AnimatePresence>
+        {asignarPaciente && (
         <AsignarContactoModal
+          key={asignarPaciente.id}
           paciente={asignarPaciente}
           loading={asignando === asignarPaciente.id}
           draft={asignarContacto}
@@ -1479,6 +1474,7 @@ export default function ListaEsperaPage() {
           onConfirm={() => void confirmarAsignacionConContacto()}
         />
       )}
+      </AnimatePresence>
 
       {seleccionado && (
         <FichaPaciente
@@ -1540,171 +1536,3 @@ export default function ListaEsperaPage() {
     </div>
   );
 }
-
-type AsignarContactoModalProps = {
-  paciente: Paciente;
-  draft: AssignContactDraft;
-  loading: boolean;
-  error: string;
-  onClose: () => void;
-  onChange: (field: keyof AssignContactDraft, value: string) => void;
-  onConfirm: () => void;
-};
-
-function AsignarContactoModal({
-  paciente,
-  draft,
-  loading,
-  error,
-  onClose,
-  onChange,
-  onConfirm,
-}: AsignarContactoModalProps) {
-  return (
-    <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/55 px-4 backdrop-blur-[3px] dark:bg-black/75"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_34px_80px_-32px_rgba(15,23,42,0.55)] dark:border-[#2a2a2a] dark:bg-[#111111]"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="border-b border-[#dbe7ff] bg-gradient-to-br from-[#f4f8ff] via-white to-blue-50 px-5 py-5 dark:border-[#2a2a2a] dark:from-[#151515] dark:via-[#111111] dark:to-[#151515] sm:px-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-blue-500 dark:text-ink-black-300">
-                Asignación
-              </p>
-              <h3 className="mt-1 text-lg font-black text-slate-900 dark:text-white">
-                Completar contacto para asignar
-              </h3>
-              <p className="mt-1 text-sm text-slate-600 dark:text-[#a3a3a3]">
-                Puedes asignar de inmediato y completar contacto u observación si corresponde.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 disabled:opacity-60 dark:border-[#2a2a2a] dark:bg-[#151515] dark:text-ink-black-50 dark:hover:bg-[#242424]"
-              aria-label="Cerrar"
-            >
-              ×
-            </button>
-          </div>
-
-          <div className="mt-4 flex max-w-full items-center gap-3 rounded-xl border border-[#dbe7ff] bg-white/95 px-3.5 py-2.5 text-[12px] text-slate-700 shadow-sm dark:border-[#2a2a2a] dark:bg-[#111111] dark:text-ink-black-50">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#cddcff] bg-blue-50 text-blue-500 dark:border-[#2a2a2a] dark:bg-[#1a1a1a] dark:text-ink-black-300">
-              <FiUser size={16} />
-            </div>
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-bold text-slate-900 dark:text-white">
-                {toCapitalizedWords(paciente.nombre)}
-              </p>
-              <p className="font-mono text-[11px] text-slate-500 dark:text-[#a3a3a3]">
-                {formatearRut(paciente.rut)}
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-4 bg-white px-5 py-5 dark:bg-[#111111] sm:px-6">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-[12px] text-slate-600 dark:border-[#2a2a2a] dark:bg-[#181818] dark:text-ink-black-200">
-            Campos opcionales: teléfono principal, recados, correo y observación.
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#a3a3a3]">
-                Teléfono principal
-              </label>
-              <div className="relative">
-                <FiPhone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={14} />
-                <input
-                  type="tel"
-                  value={draft.telefono}
-                  onChange={(event) => onChange("telefono", event.target.value)}
-                  placeholder="+56 9 1234 5678"
-                  className="ccr-control-input w-full px-9 py-2.5 text-sm"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#a3a3a3]">
-                Teléfono recados
-              </label>
-              <div className="relative">
-                <FiPhone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={14} />
-                <input
-                  type="tel"
-                  value={draft.telefono_recados}
-                  onChange={(event) =>
-                    onChange("telefono_recados", event.target.value)
-                  }
-                  placeholder="+56 9 9876 5432"
-                  className="ccr-control-input w-full px-9 py-2.5 text-sm"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#a3a3a3]">
-              Email
-            </label>
-            <div className="relative">
-              <FiMail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400" size={14} />
-              <input
-                type="email"
-                value={draft.email}
-                onChange={(event) => onChange("email", event.target.value)}
-                placeholder="nombre@correo.cl"
-                className="ccr-control-input w-full px-9 py-2.5 text-sm"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-[#a3a3a3]">
-              Observación
-            </label>
-            <textarea
-              value={draft.observaciones}
-              onChange={(event) => onChange("observaciones", event.target.value)}
-              placeholder="Ej: paciente solicita llamado en la tarde."
-              rows={3}
-              className="ccr-control-input w-full resize-none px-3 py-2.5 text-sm"
-            />
-          </div>
-
-          {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-900/60 dark:bg-red-950/35 dark:text-red-200">
-              {error}
-            </div>
-          )}
-        </div>
-
-        <div className="flex flex-col-reverse gap-2 border-t border-slate-200 bg-slate-50/80 px-5 py-4 dark:border-[#2a2a2a] dark:bg-[#181818] sm:flex-row sm:justify-end sm:px-6">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="ccr-control-button rounded-xl px-5 py-2.5 text-sm disabled:opacity-60"
-          >
-            Cancelar
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={loading}
-            className="rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-bold text-white shadow-[0_12px_24px_-14px_rgba(51,95,219,0.9)] transition hover:bg-blue-700 disabled:opacity-50"
-          >
-            {loading ? "Asignando..." : "Guardar y tomar"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-

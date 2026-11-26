@@ -37,7 +37,7 @@ export interface Item {
 
 // El menú sigue el orden del flujo de trabajo:
 // panel -> carga de derivaciones -> atención (espera, llamados, agenda, ingresados)
-// -> seguimiento (inasistencias, riesgo, egresos, historial) -> análisis -> administración.
+// -> seguimiento (inasistencias y riesgo de abandono, egresos, historial) -> análisis -> administración.
 export const ITEM = {
   inicio: { href: "/inicio", label: "Inicio", icon: FiGrid, section: "principal", tone: "text-blue-700" },
   importar: { href: "/importar", label: "Importar derivaciones", icon: FiUpload, section: "carga", tone: "text-cyan-700" },
@@ -49,7 +49,6 @@ export const ITEM = {
   ingresados: { href: "/mis-pacientes", label: "Ingresados", icon: FiUsers, section: "atencion", tone: "text-sky-700", countKey: "mios" },
   grupos: { href: "/grupos", label: "Grupos", icon: FiLayers, section: "atencion", tone: "text-sky-700" },
   inasistencias: { href: "/inasistencias", label: "Inasistencias", icon: FiUserX, section: "seguimiento", tone: "text-rose-700" },
-  riesgo: { href: "/riesgo-abandono", label: "Riesgo de abandono", icon: FiAlertTriangle, section: "seguimiento", tone: "text-rose-700" },
   egresos: { href: "/egresos", label: "Lista de egresados", icon: FiClock, section: "seguimiento", tone: "text-indigo-700", countKey: "egresos" },
   lineaTiempo: { href: "/linea-tiempo", label: "Actividad reciente", icon: FiGitCommit, section: "seguimiento", tone: "text-indigo-700" },
   estadisticas: { href: "/analisis/estadisticas", label: "Estadísticas", icon: FiBarChart2, section: "analisis", tone: "text-blue-700" },
@@ -63,7 +62,6 @@ const ITEMS_ATENCION_Y_SEGUIMIENTO: Item[] = [
   ITEM.ingresados,
   ITEM.grupos,
   ITEM.inasistencias,
-  ITEM.riesgo,
   ITEM.egresos,
   ITEM.lineaTiempo,
   ITEM.estadisticas,

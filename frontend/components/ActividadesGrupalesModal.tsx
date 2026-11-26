@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
 import {
+  FiAlertTriangle,
   FiArrowLeft,
   FiArrowRight,
   FiCalendar,
@@ -31,7 +32,8 @@ import type {
   Usuario,
 } from "@/lib/types";
 import { TONO_CATEGORIA } from "./AgendaGrid";
-import CampoFecha, { fechaHoyKey } from "./CampoFecha";
+import { fechaHoyKey } from "./CampoFecha";
+import { SelectorFechaHora } from "./ProximaAtencionModal";
 import SelectFiltro from "./SelectFiltro";
 import FondoPestana from "./FondoPestana";
 import { Bloque, type Candidato, candidatoDe, INPUT, ListaGrupos, nombreLegible, SelectorPacientes, useKines } from "./GruposPacientesVistas";
@@ -46,13 +48,6 @@ type Vista =
 /** Que hacer con los pacientes seleccionados en la tabla al abrir la ventana. */
 export type AccionSeleccion = "actividad" | "agregar";
 
-
-const HORAS = Array.from({ length: 53 }, (_, i) => {
-  const minutos = 7 * 60 + i * 15; // 07:00 a 20:00 cada 15 minutos
-  const hh = String(Math.floor(minutos / 60)).padStart(2, "0");
-  const mm = String(minutos % 60).padStart(2, "0");
-  return { value: `${hh}:${mm}`, label: `${hh}:${mm}` };
-});
 
 const DURACIONES = [30, 45, 60, 90, 120].map((m) => ({
   value: String(m),
@@ -227,6 +222,7 @@ export default function ActividadesGrupalesModal({
               grupos={grupos.filter((gr) => gr.activo)}
               pacientesDisponibles={pacientesDisponibles}
               preseleccion={vista.actividad || vista.grupo ? undefined : preseleccion}
+              otras={actividades.filter((a) => a.id !== vista.actividad?.id && a.estado !== "CANCELADA")}
               onCancelar={() =>
                 vista.actividad
                   ? setVista({ tipo: "detalle", id: vista.actividad.id })
@@ -391,6 +387,7 @@ function FormularioActividad({
   grupos,
   pacientesDisponibles,
   preseleccion,
+  otras,
   onCancelar,
   onGuardada,
 }: {
@@ -400,6 +397,8 @@ function FormularioActividad({
   grupos: GrupoPacientes[];
   pacientesDisponibles: Paciente[];
   preseleccion?: number[];
+  /** Otras actividades programadas (para marcar días y horas ocupadas). */
+  otras: ActividadGrupal[];
   onCancelar: () => void;
   onGuardada: (actividad: ActividadGrupal) => void | Promise<void>;
 }) {
@@ -437,6 +436,21 @@ function FormularioActividad({
     pacientesDisponibles.forEach((p) => mapa.set(p.id, candidatoDe(p)));
     return Array.from(mapa.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   }, [actividad, grupos, pacientesDisponibles]);
+
+  const diasConActividades = useMemo(() => {
+    const mapa = new Map<string, number>();
+    otras.forEach((a) => {
+      const k = fechaKey(a.fecha_hora);
+      mapa.set(k, (mapa.get(k) ?? 0) + 1);
+    });
+    return mapa;
+  }, [otras]);
+  const actividadesDelDia = useMemo(
+    () => otras.filter((a) => fechaKey(a.fecha_hora) === fecha).sort((a, b) => a.fecha_hora.localeCompare(b.fecha_hora)),
+    [otras, fecha],
+  );
+  const horasOcupadas = useMemo(() => new Set(actividadesDelDia.map((a) => horaKey(a.fecha_hora))), [actividadesDelDia]);
+  const choque = actividadesDelDia.find((a) => horaKey(a.fecha_hora) === hora);
 
   const grupoElegido = grupos.find((gr) => String(gr.id) === grupoId) ?? (grupoInicial && String(grupoInicial.id) === grupoId ? grupoInicial : undefined);
   const excluidos = grupoElegido ? grupoElegido.total_miembros - citablesDe(grupoElegido).length : 0;
@@ -556,8 +570,33 @@ function FormularioActividad({
         </Bloque>
 
         <Bloque titulo="Fecha y hora" descripcion="Cuándo se realiza la actividad.">
-          <CampoFecha label="Fecha" value={fecha} onChange={setFecha} opcional={false} />
-          <SelectFiltro label="Hora de inicio" value={hora} opciones={HORAS} onChange={setHora} />
+          <div className="sm:col-span-2">
+            <SelectorFechaHora
+              fecha={fecha}
+              hora={hora}
+              diasConCitas={diasConActividades}
+              horasOcupadas={horasOcupadas}
+              leyenda="Días con otras actividades"
+              onChange={(f, h) => {
+                setFecha(f);
+                setHora(h);
+              }}
+            />
+          </div>
+          {choque && (
+            <p
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 sm:col-span-2"
+            >
+              <FiAlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+              Ya hay una actividad a las {hora}: «{choque.nombre}». Puedes mantener la hora o elegir otra.
+            </p>
+          )}
+          {actividadesDelDia.length > 0 && !choque && (
+            <p className="text-[11px] font-medium text-slate-500 dark:text-ink-black-300 sm:col-span-2">
+              Ese día también hay: {actividadesDelDia.map((a) => `${horaKey(a.fecha_hora)} ${a.nombre}`).join(" · ")}.
+            </p>
+          )}
           <SelectFiltro label="Duración" value={duracion} opciones={DURACIONES} onChange={setDuracion} />
         </Bloque>
 

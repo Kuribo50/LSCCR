@@ -24,6 +24,8 @@ import {
   FiX,
 } from "react-icons/fi";
 import { TONO_CATEGORIA } from "./AgendaGrid";
+import BadgeEstado from "./BadgeEstado";
+import BotonCopiar from "./BotonCopiar";
 import { capitalizarInicial, nombreLegible } from "@/lib/utils";
 
 interface Props {
@@ -324,6 +326,135 @@ function RelojDesplegable({
 }
 
 // -----------------------------------------------------------------------------
+// Selector de fecha y hora (calendario + reloj), reutilizable en otras ventanas
+// -----------------------------------------------------------------------------
+
+const CAMPO_SELECTOR =
+  "flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-slate-950/25";
+const DESPLEGABLE_SELECTOR =
+  "absolute left-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800";
+
+/**
+ * Los dos campos "Fecha" y "Hora" con su calendario y su reloj desplegables.
+ * `diasConCitas` marca los días con otras citas y `horasOcupadas` las horas del día elegido.
+ */
+export function SelectorFechaHora({
+  fecha,
+  hora,
+  diasConCitas,
+  horasOcupadas,
+  onChange,
+  leyenda,
+  permitirPasado = false,
+}: {
+  /** AAAA-MM-DD */
+  fecha: string;
+  /** HH:MM */
+  hora: string;
+  diasConCitas: Map<string, number>;
+  horasOcupadas: Set<string>;
+  onChange: (fecha: string, hora: string) => void;
+  leyenda?: string;
+  permitirPasado?: boolean;
+}) {
+  const [abierto, setAbierto] = useState<"fecha" | "hora" | null>(null);
+  const fechaRef = useRef<HTMLDivElement | null>(null);
+  const horaRef = useRef<HTMLDivElement | null>(null);
+  useCerrarFuera(abierto === "fecha", fechaRef, () => setAbierto(null));
+  useCerrarFuera(abierto === "hora", horaRef, () => setAbierto(null));
+
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {/* Fecha */}
+      <div ref={fechaRef} className="relative">
+        <p className="mb-1.5 text-sm font-bold text-slate-800 dark:text-ink-black-100">Fecha</p>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={abierto === "fecha"}
+          onClick={() => setAbierto(abierto === "fecha" ? null : "fecha")}
+          className={`${CAMPO_SELECTOR} ${
+            abierto === "fecha"
+              ? "border-slate-950 bg-white dark:border-white dark:bg-ink-black-800"
+              : "border-slate-200 bg-slate-50 hover:bg-white dark:border-ink-black-600 dark:bg-ink-black-900"
+          } text-slate-950 dark:text-white`}
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <FiCalendar size={15} className="shrink-0 text-slate-500" aria-hidden="true" />
+            <span className="truncate">{fechaLarga(fecha)}</span>
+          </span>
+          <FiChevronDown size={15} className={`shrink-0 text-slate-500 transition-transform ${abierto === "fecha" ? "rotate-180" : ""}`} />
+        </button>
+        <AnimatePresence>
+          {abierto === "fecha" && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              className={DESPLEGABLE_SELECTOR}
+            >
+              <CalendarioDesplegable
+                valor={fecha}
+                diasConCitas={diasConCitas}
+                leyenda={leyenda}
+                permitirPasado={permitirPasado}
+                onElegir={(key) => {
+                  onChange(key, hora || "09:00");
+                  setAbierto("hora");
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Hora */}
+      <div ref={horaRef} className="relative">
+        <p className="mb-1.5 text-sm font-bold text-slate-800 dark:text-ink-black-100">Hora</p>
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-expanded={abierto === "hora"}
+          onClick={() => setAbierto(abierto === "hora" ? null : "hora")}
+          className={`${CAMPO_SELECTOR} ${
+            abierto === "hora"
+              ? "border-slate-950 bg-white dark:border-white dark:bg-ink-black-800"
+              : "border-slate-200 bg-slate-50 hover:bg-white dark:border-ink-black-600 dark:bg-ink-black-900"
+          } text-slate-950 dark:text-white`}
+        >
+          <span className="flex items-center gap-2">
+            <FiClock size={15} className="text-slate-500" aria-hidden="true" />
+            <span className="tabular-nums">{hora || "Elegir hora"}</span>
+          </span>
+          <FiChevronDown size={15} className={`text-slate-500 transition-transform ${abierto === "hora" ? "rotate-180" : ""}`} />
+        </button>
+        <AnimatePresence>
+          {abierto === "hora" && (
+            <motion.div
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.15 }}
+              className={`${DESPLEGABLE_SELECTOR} sm:left-auto sm:right-0`}
+            >
+              <RelojDesplegable
+                valor={hora}
+                ocupadas={horasOcupadas}
+                onElegir={(hhmm, cerrar) => {
+                  onChange(fecha, hhmm);
+                  if (cerrar) setAbierto(null);
+                }}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------------
 // Ventana principal
 // -----------------------------------------------------------------------------
 
@@ -360,12 +491,6 @@ export default function ProximaAtencionModal({
   const [observacion, setObservacion] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [abierto, setAbierto] = useState<"fecha" | "hora" | null>(null);
-  const fechaRef = useRef<HTMLDivElement | null>(null);
-  const horaRef = useRef<HTMLDivElement | null>(null);
-  useCerrarFuera(abierto === "fecha", fechaRef, () => setAbierto(null));
-  useCerrarFuera(abierto === "hora", horaRef, () => setAbierto(null));
-
   const fecha = fechaHora.slice(0, 10);
   const horaElegida = fechaHora.slice(11, 16);
   const esReagendar = Boolean(paciente.proxima_atencion);
@@ -493,21 +618,16 @@ export default function ProximaAtencionModal({
     }
   }
 
-  const campo =
-    "flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-slate-950/25";
-  const desplegable =
-    "absolute left-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800";
-
   return (
     <motion.div
       variants={backdropVariants}
       initial="initial"
       animate="animate"
       exit="exit"
-      className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-950/30 px-4 pb-6 pt-[6vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-[70] flex overflow-y-auto bg-slate-950/30 px-4 py-6 backdrop-blur-[2px]"
       onClick={onClose}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && !loading && !abierto) onClose();
+        if (e.key === "Escape" && !loading) onClose();
       }}
     >
       <motion.div
@@ -515,37 +635,35 @@ export default function ProximaAtencionModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="programar-titulo"
-        className="relative w-full max-w-[880px] rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
+        className="relative m-auto w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Encabezado */}
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5 dark:border-ink-black-600">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500 text-white dark:bg-blue-500 dark:text-white">
-              <FiCalendar size={18} aria-hidden="true" />
-            </span>
-            <div className="min-w-0">
-              <h3 id="programar-titulo" className="text-lg font-bold text-slate-950 dark:text-white">
-                {esReagendar ? "Reagendar atención" : "Agendar atención"}
-              </h3>
-              <p className="truncate text-sm font-bold text-slate-800 dark:text-ink-black-100">
-                {nombreLegible(paciente.nombre)}
-                <span className="font-semibold text-slate-500 dark:text-ink-black-300">
-                  {" · "}
-                  <span className="tabular-nums">{formatearRut(paciente.rut)}</span>
-                  {paciente.edad ? <span className="font-bold text-slate-700 dark:text-ink-black-100"> · {paciente.edad} años</span> : null}
-                </span>
-              </p>
+        <div className="flex items-start justify-between gap-4 rounded-t-2xl border-b border-blue-100 bg-gradient-to-br from-[#f4f8ff] via-white to-blue-50 px-6 py-5 dark:border-ink-black-600 dark:from-ink-black-900 dark:via-ink-black-800 dark:to-ink-black-900">
+          <div className="min-w-0">
+            <p id="programar-titulo" className="text-[11px] font-black uppercase tracking-[0.14em] text-blue-500 dark:text-blue-300">
+              {esReagendar ? "Reagendar atención" : "Agendar atención"}
+            </p>
+            <h3 className="mt-1 truncate text-xl font-extrabold text-slate-950 dark:text-white">{nombreLegible(paciente.nombre)}</h3>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-slate-500 dark:text-ink-black-300">
+              <span className="tabular-nums">{formatearRut(paciente.rut)}</span>
+              {paciente.edad ? (
+                <>
+                  <span className="text-slate-300" aria-hidden="true">·</span>
+                  <span className="font-bold text-slate-700 dark:text-ink-black-100">{paciente.edad} años</span>
+                </>
+              ) : null}
+              <BadgeEstado estado={paciente.estado} />
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             disabled={loading}
-            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-600 outline-none transition-colors hover:bg-slate-50 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-slate-950/20 dark:border-ink-black-600 dark:text-ink-black-200 dark:hover:bg-ink-black-700"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 outline-none transition-colors hover:bg-white/80 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500/30 dark:text-slate-400 dark:hover:bg-ink-black-700"
             aria-label="Cerrar"
           >
-            <FiX size={16} />
+            <FiX size={18} />
           </button>
         </div>
 
@@ -558,91 +676,13 @@ export default function ProximaAtencionModal({
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              {/* Fecha */}
-              <div ref={fechaRef} className="relative">
-                <p className="mb-1.5 text-sm font-bold text-slate-800 dark:text-ink-black-100">Fecha</p>
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={abierto === "fecha"}
-                  onClick={() => setAbierto(abierto === "fecha" ? null : "fecha")}
-                  className={`${campo} ${
-                    abierto === "fecha"
-                      ? "border-slate-950 bg-white dark:border-white dark:bg-ink-black-800"
-                      : "border-slate-200 bg-slate-50 hover:bg-white dark:border-ink-black-600 dark:bg-ink-black-900"
-                  } text-slate-950 dark:text-white`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <FiCalendar size={15} className="shrink-0 text-slate-500" aria-hidden="true" />
-                    <span className="truncate">{fechaLarga(fecha)}</span>
-                  </span>
-                  <FiChevronDown size={15} className={`shrink-0 text-slate-500 transition-transform ${abierto === "fecha" ? "rotate-180" : ""}`} />
-                </button>
-                <AnimatePresence>
-                  {abierto === "fecha" && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.15 }}
-                      className={desplegable}
-                    >
-                      <CalendarioDesplegable
-                        valor={fecha}
-                        diasConCitas={diasConCitas}
-                        onElegir={(key) => {
-                          setFechaHora(`${key}T${horaElegida || "09:00"}`);
-                          setAbierto("hora");
-                        }}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* Hora */}
-              <div ref={horaRef} className="relative">
-                <p className="mb-1.5 text-sm font-bold text-slate-800 dark:text-ink-black-100">Hora</p>
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-expanded={abierto === "hora"}
-                  onClick={() => setAbierto(abierto === "hora" ? null : "hora")}
-                  className={`${campo} ${
-                    abierto === "hora"
-                      ? "border-slate-950 bg-white dark:border-white dark:bg-ink-black-800"
-                      : "border-slate-200 bg-slate-50 hover:bg-white dark:border-ink-black-600 dark:bg-ink-black-900"
-                  } text-slate-950 dark:text-white`}
-                >
-                  <span className="flex items-center gap-2">
-                    <FiClock size={15} className="text-slate-500" aria-hidden="true" />
-                    <span className="tabular-nums">{horaElegida || "Elegir hora"}</span>
-                  </span>
-                  <FiChevronDown size={15} className={`text-slate-500 transition-transform ${abierto === "hora" ? "rotate-180" : ""}`} />
-                </button>
-                <AnimatePresence>
-                  {abierto === "hora" && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.15 }}
-                      className={`${desplegable} sm:left-auto sm:right-0`}
-                    >
-                      <RelojDesplegable
-                        valor={horaElegida}
-                        ocupadas={horasOcupadas}
-                        onElegir={(hhmm, cerrar) => {
-                          setFechaHora(`${fecha}T${hhmm}`);
-                          if (cerrar) setAbierto(null);
-                        }}
-                      />
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            </div>
+            <SelectorFechaHora
+              fecha={fecha}
+              hora={horaElegida}
+              diasConCitas={diasConCitas}
+              horasOcupadas={horasOcupadas}
+              onChange={(f, h) => setFechaHora(`${f}T${h}`)}
+            />
 
             {sinProfesional && (
               <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-ink-black-600 dark:bg-ink-black-900">
@@ -758,11 +798,10 @@ export default function ProximaAtencionModal({
                 {paciente.telefono && (
                   <div className="flex justify-between gap-3">
                     <dt className="font-medium text-slate-500">Teléfono</dt>
-                    <dd>
-                      <a href={`tel:${paciente.telefono}`} className="inline-flex items-center gap-1 font-bold tabular-nums text-slate-950 hover:underline dark:text-white">
-                        <FiPhone size={12} aria-hidden="true" />
-                        {paciente.telefono}
-                      </a>
+                    <dd className="inline-flex items-center gap-1 font-bold tabular-nums text-slate-950 dark:text-white">
+                      <FiPhone size={12} aria-hidden="true" />
+                      {paciente.telefono}
+                      <BotonCopiar texto={paciente.telefono} etiqueta="teléfono" />
                     </dd>
                   </div>
                 )}
@@ -808,7 +847,7 @@ export default function ProximaAtencionModal({
         </div>
 
         {/* Pie */}
-        <div className="flex flex-col-reverse gap-2 rounded-b-2xl border-t border-slate-200 bg-white px-6 py-4 dark:border-ink-black-600 dark:bg-ink-black-800 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col-reverse gap-2 rounded-b-2xl border-t border-slate-200 bg-slate-50/80 px-6 py-4 dark:border-ink-black-600 dark:bg-ink-black-900/60 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex gap-2">
             <button type="button" onClick={onClose} disabled={loading} className="ccr-button-cancel">
               Cancelar

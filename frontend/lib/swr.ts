@@ -1,4 +1,4 @@
-import useSWR, { type SWRConfiguration } from "swr";
+import useSWR, { preload, type SWRConfiguration } from "swr";
 import { api } from "./api";
 import type { Paciente, PaginatedResponse, Usuario } from "./types";
 
@@ -35,6 +35,20 @@ export function useAPI<T>(
     dedupingInterval: 5000,
     ...options,
   });
+}
+
+/**
+ * Pide un recurso por adelantado (al pasar el mouse por una pestaña, por
+ * ejemplo) para que el useAPI que lo use despues lo encuentre ya en cache.
+ */
+const precargados = new Map<string, number>();
+export function precargar(path: string | null | undefined) {
+  if (!path) return;
+  // Pasar varias veces el mouse no repite el pedido durante 30 s.
+  const ahora = Date.now();
+  if (ahora - (precargados.get(path) ?? 0) < 30_000) return;
+  precargados.set(path, ahora);
+  Promise.resolve(preload(path, fetcher)).catch(() => precargados.delete(path));
 }
 
 // ---------------------------------------------------------------------------

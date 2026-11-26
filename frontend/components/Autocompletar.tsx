@@ -29,6 +29,7 @@ export default function Autocompletar({
   onAgregar,
   variante = "barra",
   autoFocus = false,
+  etiqueta,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -42,6 +43,8 @@ export default function Autocompletar({
   /** "barra" = sin borde (filtros); "formulario" = con borde, igual a los demás campos de una ficha. */
   variante?: "barra" | "formulario";
   autoFocus?: boolean;
+  /** Con la variante "formulario": etiqueta pequeña dentro de la caja (misma altura que los demás campos). */
+  etiqueta?: string;
 }) {
   const seleccion = opciones.find((o) => o.value === value);
   const [abierto, setAbierto] = useState(false);
@@ -102,6 +105,11 @@ export default function Autocompletar({
 
   return (
     <div ref={ref} className={`relative ${className}`}>
+      {etiqueta && variante === "formulario" && (
+        <span className="pointer-events-none absolute left-3 top-[7px] z-10 text-[10px] font-bold text-slate-500 dark:text-ink-black-300">
+          {etiqueta}
+        </span>
+      )}
       <input
         value={abierto ? texto : mostrado}
         aria-label={ariaLabel}
@@ -144,7 +152,7 @@ export default function Autocompletar({
         autoFocus={autoFocus}
         className={
           variante === "formulario"
-            ? "h-10 w-full rounded-lg border border-slate-200 bg-white pl-3 pr-14 text-[13px] font-medium text-slate-900 outline-none transition-colors placeholder:text-slate-500 hover:border-slate-300 focus:border-blue-400 focus:ring-2 focus:ring-blue-500/15 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-50"
+            ? `${etiqueta ? "h-12 pt-4" : "h-10"} w-full rounded-lg border border-slate-200 bg-white pl-3 pr-14 text-[13px] font-medium text-slate-900 outline-none transition-colors placeholder:text-slate-500 hover:border-slate-300 focus:border-blue-400 focus:ring-2 focus:ring-blue-500/15 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-50`
             : "ccr-control-input w-full py-2 pl-3 pr-14 text-sm"
         }
       />

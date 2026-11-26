@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import { useCargaAlMontar } from '@/lib/useCargaAlMontar'
-import { FiAlertTriangle, FiDownload, FiFilter, FiLink, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi'
+import { FiAlertTriangle, FiDownload, FiFilter, FiRefreshCw, FiSearch, FiX } from 'react-icons/fi'
 import { esEncargado } from '@/lib/roles'
 import { descargarBlob, normalizeRut, normalizeSearchText } from '@/lib/utils'
 import { formatearRut } from '@/lib/rut'
@@ -16,7 +16,6 @@ import BadgePrioridad from '@/components/BadgePrioridad'
 import BadgeEstado from '@/components/BadgeEstado'
 import EmptyState from '@/components/EmptyState'
 import MenuAcciones from '@/components/MenuAcciones'
-import { useToast } from '@/lib/toast-context'
 import FiltroPildoras from '@/components/FiltroPildoras'
 import { TableSkeleton } from '@/components/Skeleton'
 
@@ -103,7 +102,6 @@ function esFallecido(paciente: Paciente) {
 
 export default function EgresosPage() {
   const { user } = useAuth()
-  const { toast } = useToast()
   const [pacientes, setPacientes] = useState<Paciente[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -327,15 +325,6 @@ export default function EgresosPage() {
                     icon: <FiDownload size={13} aria-hidden="true" />,
                     onClick: () => void exportarExcel(),
                     disabled: exportando,
-                  },
-                  {
-                    label: 'Copiar enlace',
-                    detalle: 'De esta vista',
-                    tono: 'gris',
-                    icon: <FiLink size={13} aria-hidden="true" />,
-                    onClick: () => {
-                      void navigator.clipboard?.writeText(window.location.href).then(() => toast.info('Enlace copiado.'))
-                    },
                   },
                 ]}
               />

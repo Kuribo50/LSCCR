@@ -11,13 +11,12 @@ import { useRouter } from "next/navigation";
 import {
   FiAlertTriangle,
   FiEye,
-  FiLink,
   FiPlus,
   FiRefreshCw,
   FiSearch,
   FiTrash2,
   FiUpload,
-  FiX,
+  FiX
 } from "react-icons/fi";
 import MenuAcciones from "@/components/MenuAcciones";
 import { api } from "@/lib/api";
@@ -272,7 +271,7 @@ function fechaCorta(iso: string) {
 
 export default function HistorialMensualPage() {
   const { user } = useAuth();
-  const { error: toastError, success: toastSuccess, info: toastInfo } = useToast();
+  const { error: toastError, success: toastSuccess } = useToast();
   const router = useRouter();
 
   const hoy = new Date();
@@ -623,15 +622,6 @@ export default function HistorialMensualPage() {
                     tono: "verde",
                     icon: <FiUpload size={13} aria-hidden="true" />,
                     onClick: () => router.push("/importar"),
-                  },
-                  {
-                    label: "Copiar enlace",
-                    detalle: "De esta vista",
-                    tono: "gris",
-                    icon: <FiLink size={13} aria-hidden="true" />,
-                    onClick: () => {
-                      void navigator.clipboard?.writeText(window.location.href).then(() => toastInfo("Enlace copiado."));
-                    },
                   },
                 ]}
               />

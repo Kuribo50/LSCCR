@@ -14,7 +14,6 @@ const TITULOS_RUTA: Record<string, string> = {
   '/calendario': 'Agenda de atenciones',
   '/inasistencias': 'Inasistencias',
   '/egresos': 'Historial de egresos',
-  '/riesgo-abandono': 'Riesgo de abandono',
   '/linea-tiempo': 'Actividad reciente',
   '/usuarios': 'Usuarios',
   '/pacientes': 'Pacientes',
@@ -42,9 +41,7 @@ export default function Navbar({
   const rutaLimpia = pathname.replace(/\/$/, '')
   const tituloPagina =
     rutaLimpia === '/mis-pacientes'
-      ? user.rol === 'KINE'
-        ? 'Mis pacientes'
-        : 'Pacientes ingresados'
+      ? 'Ingresados'
       : rutaLimpia === '/inicio'
         ? `${saludo}, ${user.nombre.split(' ')[0] || 'equipo CCR'}`
         : TITULOS_RUTA[rutaLimpia]

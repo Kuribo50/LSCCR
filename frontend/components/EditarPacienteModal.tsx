@@ -12,13 +12,15 @@ import { useToast } from "@/lib/toast-context";
 import type { Categoria, Paciente, Prioridad, Usuario } from "@/lib/types";
 import { CATEGORIA_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import { formatearRut } from "@/lib/rut";
+import BadgeEstado from "./BadgeEstado";
+import BotonCopiar from "./BotonCopiar";
 import { TONO_CATEGORIA } from "./AgendaGrid";
 import CampoFecha from "./CampoFecha";
 import SelectFiltro from "./SelectFiltro";
 import Autocompletar from "./Autocompletar";
 import AdministrarDiagnosticos, { type Diagnostico } from "./AdministrarDiagnosticos";
 import { puedeCorregirDatos } from "@/lib/roles";
-import { formatearFecha, normalizeSearchText } from "@/lib/utils";
+import { normalizeSearchText } from "@/lib/utils";
 
 /** Como lo guarda el catálogo: mayúsculas y un solo espacio entre palabras. */
 function normalizarDiagnostico(texto: string) {
@@ -127,14 +129,55 @@ function Campo({
   );
 }
 
-function Bloque({ titulo, descripcion, children }: { titulo: string; descripcion: string; children: ReactNode }) {
+/** Campo de texto en caja con la etiqueta adentro, igual que Edad, Prioridad y las fechas. */
+function CampoCaja({
+  id,
+  label,
+  type = "text",
+  value,
+  onChange,
+  placeholder,
+  error,
+}: {
+  id: string;
+  label: string;
+  type?: string;
+  value: string;
+  onChange: (valor: string) => void;
+  placeholder?: string;
+  /** Mensaje bajo el campo; también marca el borde en rojo. */
+  error?: string;
+}) {
   return (
-    <section className="grid grid-cols-1 gap-3 border-b border-slate-100 py-5 first:pt-0 last:border-b-0 last:pb-0 dark:border-ink-black-700 md:grid-cols-[190px_minmax(0,1fr)] md:gap-6">
-      <div>
-        <h3 className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{titulo}</h3>
-        <p className="mt-0.5 text-[12px] font-medium leading-snug text-slate-500 dark:text-ink-black-300">{descripcion}</p>
-      </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
+    <div>
+    <label
+      htmlFor={id}
+      className={`flex h-12 w-full cursor-text flex-col justify-center rounded-lg border bg-white px-3 transition-colors hover:border-slate-300 focus-within:ring-2 dark:bg-ink-black-800 ${
+        error
+          ? "border-red-300 focus-within:border-red-400 focus-within:ring-red-500/15"
+          : "border-slate-200 focus-within:border-blue-400 focus-within:ring-blue-500/15 dark:border-ink-black-600"
+      }`}
+    >
+      <span className="text-[10px] font-bold text-slate-500 dark:text-ink-black-300">{label}</span>
+      <input
+        id={id}
+        type={type}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="ccr-input-plano w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-medium placeholder:text-slate-400 dark:text-ink-black-100"
+      />
+    </label>
+    {error && <p role="alert" className="mt-1 text-[11px] font-semibold text-red-600 dark:text-red-300">{error}</p>}
+    </div>
+  );
+}
+
+function Bloque({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="grid grid-cols-1 gap-3 border-b border-slate-100 py-5 first:pt-0 last:border-b-0 last:pb-0 dark:border-ink-black-700 md:grid-cols-[120px_minmax(0,1fr)] md:gap-6">
+      <h3 className="pt-1 text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{titulo}</h3>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
   );
 }
@@ -152,7 +195,8 @@ export default function EditarPacienteModal({
   const [error, setError] = useState("");
   const [kines, setKines] = useState<Usuario[]>([]);
   const isContactOnly = mode === "contact-only";
-  const puedeAsignarKine = !isContactOnly && puedeCorregirDatos(user);
+  // Solo el Administrador asigna o cambia el profesional responsable.
+  const puedeAsignarKine = !isContactOnly && user?.rol === "ADMIN";
   // Administrador y encargados agregan y corrigen el catálogo de diagnósticos.
   const puedeEditarCatalogo = !isContactOnly && puedeCorregirDatos(user);
   const { data: catalogoDiagnosticos, mutate: mutarDiagnosticos } = useAPI<Diagnostico[]>(
@@ -219,11 +263,6 @@ export default function EditarPacienteModal({
     };
   }, [puedeAsignarKine]);
 
-  const edadCalculada = useMemo(
-    () => calcularEdadExacta(form.fecha_nacimiento),
-    [form.fecha_nacimiento],
-  );
-
   const hoyKey = useMemo(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -258,6 +297,7 @@ export default function EditarPacienteModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (emailInvalido) return;
     setLoading(true);
     setError("");
 
@@ -339,17 +379,25 @@ export default function EditarPacienteModal({
     />
   );
 
-  const camposContacto = (
+  const emailInvalido = form.email.trim() !== "" && !/^\S+@\S+\.\S+$/.test(form.email.trim());
+  const sinCambios = JSON.stringify(form) === JSON.stringify(toForm(paciente));
+
+  // En "Editar contacto" los tres campos van en dos columnas (el correo a todo el ancho).
+  const camposContacto = (compacto: boolean) => (
     <>
-      <Campo label="Teléfono principal" htmlFor="edit-telefono">
-        <input id="edit-telefono" type="tel" value={form.telefono} onChange={(e) => set("telefono", e.target.value)} placeholder="+56 9 1234 5678" className={INPUT} />
-      </Campo>
-      <Campo label="Teléfono de recados" htmlFor="edit-recados">
-        <input id="edit-recados" type="tel" value={form.telefono_recados} onChange={(e) => set("telefono_recados", e.target.value)} className={INPUT} />
-      </Campo>
-      <Campo label="Correo electrónico" htmlFor="edit-email" className="sm:col-span-2">
-        <input id="edit-email" type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="nombre@correo.cl" className={INPUT} />
-      </Campo>
+      <CampoCaja id="edit-telefono" label="Teléfono principal" type="tel" value={form.telefono} onChange={(v) => set("telefono", v)} placeholder="+56 9 1234 5678" />
+      <CampoCaja id="edit-recados" label="Teléfono de recados" type="tel" value={form.telefono_recados} onChange={(v) => set("telefono_recados", v)} placeholder="Opcional" />
+      <div className={compacto ? "sm:col-span-2" : ""}>
+        <CampoCaja
+          id="edit-email"
+          label="Correo electrónico"
+          type="email"
+          value={form.email}
+          onChange={(v) => set("email", v)}
+          placeholder="nombre@correo.cl"
+          error={emailInvalido ? "El correo no tiene un formato válido." : undefined}
+        />
+      </div>
     </>
   );
 
@@ -362,24 +410,24 @@ export default function EditarPacienteModal({
       isDismissable
       className="fixed inset-0 z-[85] flex items-center justify-center bg-slate-900/45 px-4 py-4 backdrop-blur-sm"
     >
-      <Modal className="w-full max-w-3xl">
+      <Modal className={`w-full ${isContactOnly ? "max-w-2xl" : "max-w-6xl"}`}>
       <Dialog
         aria-label="Editar paciente"
         className="ccr-edit-patient-modal flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
       >
-        <header className="ccr-edit-patient-modal-header flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-ink-black-600">
+        <header className="flex items-start justify-between gap-4 border-b border-blue-100 bg-gradient-to-br from-[#f4f8ff] via-white to-blue-50 px-6 py-5 dark:border-ink-black-600 dark:from-ink-black-900 dark:via-ink-black-800 dark:to-ink-black-900">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
+            <p className="text-[11px] font-black uppercase tracking-[0.14em] text-blue-500 dark:text-blue-300">
               {isContactOnly ? "Editar contacto" : "Editar paciente"}
             </p>
-            <h2 className="mt-0.5 truncate text-lg font-extrabold text-slate-950 dark:text-ink-black-50">{paciente.nombre}</h2>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[12px] font-medium text-slate-500 dark:text-ink-black-300">
-              <span className="font-bold tabular-nums text-slate-800 dark:text-ink-black-100">{formatearRut(paciente.rut)}</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <span>{paciente.id_ccr}</span>
-              <span className="text-slate-300" aria-hidden="true">·</span>
-              <span>Derivado el {formatearFecha(paciente.fecha_derivacion, "Sin dato")}</span>
-            </p>
+            <h2 className="mt-1 break-words text-2xl font-extrabold leading-tight tracking-tight text-slate-950 dark:text-ink-black-50">{paciente.nombre}</h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] font-medium text-slate-500 dark:text-ink-black-300">
+              <span className="inline-flex items-center gap-0.5">
+                <span className="font-bold tabular-nums text-slate-800 dark:text-ink-black-100">{formatearRut(paciente.rut)}</span>
+                <BotonCopiar texto={formatearRut(paciente.rut)} etiqueta="RUT" />
+              </span>
+              <BadgeEstado estado={paciente.estado} />
+            </div>
           </div>
           <button
             type="button"
@@ -397,12 +445,10 @@ export default function EditarPacienteModal({
           className="ccr-edit-patient-modal-body custom-scrollbar flex-1 overflow-y-auto px-6 py-5"
         >
           {isContactOnly ? (
-            <Bloque titulo="Contacto" descripcion="Datos para llamar o escribir al paciente.">
-              {camposContacto}
-            </Bloque>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{camposContacto(true)}</div>
           ) : (
             <>
-              <Bloque titulo="Datos personales" descripcion="La edad se calcula sola al ingresar la fecha de nacimiento.">
+              <Bloque titulo="Paciente">
                 <CampoFecha
                   label="Fecha de nacimiento"
                   value={form.fecha_nacimiento}
@@ -424,16 +470,10 @@ export default function EditarPacienteModal({
                       value={form.edad}
                       onChange={(e) => set("edad", e.target.value)}
                       placeholder="Sin dato"
-                      className="w-full bg-transparent text-[13px] font-semibold tabular-nums text-slate-800 outline-none placeholder:text-slate-500 dark:text-ink-black-100"
+                      className="ccr-input-plano w-full bg-transparent text-[13px] font-semibold tabular-nums text-slate-800 outline-none placeholder:text-slate-500 dark:text-ink-black-100"
                     />
                   </label>
-                  <p className="mt-1 text-[11px] font-medium text-slate-500 dark:text-ink-black-400">
-                    {edadCalculada !== null ? `Calculada: ${edadCalculada} años` : "Sin fecha de nacimiento"}
-                  </p>
                 </div>
-              </Bloque>
-
-              <Bloque titulo="Clasificación clínica" descripcion="Define el orden de atención y el grupo del paciente.">
                 <SelectFiltro
                   label="Prioridad"
                   value={form.prioridad}
@@ -441,21 +481,7 @@ export default function EditarPacienteModal({
                   onChange={(v) => set("prioridad", v)}
                 />
                 {selectCategoria}
-                <Campo
-                  label="Diagnóstico"
-                  className="sm:col-span-2"
-                  accion={
-                    puedeEditarCatalogo && (
-                      <button
-                        type="button"
-                        onClick={() => setAdministrarDiagnosticos(true)}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline dark:text-blue-300"
-                      >
-                        <FiEdit2 size={11} /> Administrar
-                      </button>
-                    )
-                  }
-                >
+                <div className="sm:col-span-2">
                   <div className="space-y-2">
                     {lineas.map((linea, i) => (
                       <div key={i} className="flex items-center gap-2">
@@ -465,6 +491,7 @@ export default function EditarPacienteModal({
                           variante="formulario"
                           autoFocus={i === lineaNueva}
                           ariaLabel={lineas.length > 1 ? `Diagnóstico ${i + 1}` : "Diagnóstico"}
+                          etiqueta={lineas.length > 1 ? `Diagnóstico ${i + 1}` : "Diagnóstico"}
                           placeholder="Buscar o escribir diagnóstico"
                           value={linea}
                           opciones={opcionesDiagnostico}
@@ -494,47 +521,55 @@ export default function EditarPacienteModal({
                         )}
                       </div>
                     ))}
-                    {lineas[lineas.length - 1]?.trim() && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setLineaNueva(lineas.length);
-                          set("diagnostico", `${form.diagnostico}\n`);
-                        }}
-                        className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline dark:text-blue-300"
-                      >
-                        <FiPlus size={11} /> Otro diagnóstico
-                      </button>
-                    )}
+                    <div className="flex items-center justify-between gap-2">
+                      {lineas[lineas.length - 1]?.trim() ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setLineaNueva(lineas.length);
+                            set("diagnostico", `${form.diagnostico}\n`);
+                          }}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline dark:text-blue-300"
+                        >
+                          <FiPlus size={11} /> Otro diagnóstico
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      {puedeEditarCatalogo && (
+                        <button
+                          type="button"
+                          onClick={() => setAdministrarDiagnosticos(true)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline dark:text-blue-300"
+                        >
+                          <FiEdit2 size={11} /> Administrar
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </Campo>
+                </div>
               </Bloque>
 
-              {puedeAsignarKine && (
-                <Bloque titulo="Responsable" descripcion="Profesional a cargo del seguimiento.">
-                  <div className="sm:col-span-2">
-                    <SelectFiltro
-                      label="Profesional asignado"
-                      value={form.kine_asignado}
-                      opciones={opcionesKine}
-                      onChange={(v) => set("kine_asignado", v)}
-                    />
-                  </div>
-                </Bloque>
-              )}
-
-              <Bloque titulo="Contacto" descripcion="Datos para llamar o escribir al paciente.">
-                {camposContacto}
+              <Bloque titulo="Contacto">
+                {camposContacto(false)}
               </Bloque>
 
-              <Bloque titulo="Seguimiento" descripcion="Fechas del proceso en el CCR.">
+              <Bloque titulo="Seguimiento">
+                {puedeAsignarKine && (
+                  <SelectFiltro
+                    label="Profesional asignado"
+                    value={form.kine_asignado}
+                    opciones={opcionesKine}
+                    onChange={(v) => set("kine_asignado", v)}
+                  />
+                )}
                 <CampoFecha label="Fecha de ingreso" value={form.fecha_ingreso} onChange={(v) => set("fecha_ingreso", v)} />
                 <CampoFecha label="Próxima cita" value={form.fecha_siguiente_cita} onChange={(v) => set("fecha_siguiente_cita", v)} />
                 <CampoFecha label="Fecha de egreso" value={form.fecha_egreso} onChange={(v) => set("fecha_egreso", v)} />
               </Bloque>
 
-              <Bloque titulo="Nueva observación" descripcion="Se agrega al registro del paciente. La observación importada no se reemplaza aquí.">
-                <Campo label="Observación" htmlFor="edit-observacion" className="sm:col-span-2">
+              <Bloque titulo="Observación">
+                <Campo label="Nueva observación" htmlFor="edit-observacion" className="sm:col-span-2 lg:col-span-3">
                   <textarea
                     id="edit-observacion"
                     value={form.observaciones}
@@ -559,7 +594,7 @@ export default function EditarPacienteModal({
           <button type="button" onClick={onClose} disabled={loading} className="ccr-button-cancel">
             Cancelar
           </button>
-          <button type="submit" form="editar-paciente-form" disabled={loading} className="ccr-control-button-primary disabled:opacity-60">
+          <button type="submit" form="editar-paciente-form" disabled={loading || emailInvalido || sinCambios} className="ccr-control-button-primary disabled:opacity-60">
             {loading ? <FiRefreshCw className="animate-spin" size={13} aria-hidden="true" /> : <FiCheck size={14} aria-hidden="true" />}
             {loading ? "Guardando..." : "Guardar cambios"}
           </button>

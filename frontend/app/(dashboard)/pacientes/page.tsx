@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { FiLink, FiPhone, FiPlus, FiRefreshCw, FiSearch, FiTable, FiX } from 'react-icons/fi'
+import { FiPhone, FiPlus, FiSearch, FiTable, FiX } from 'react-icons/fi'
 import { useAuth } from '@/lib/auth-context'
 import { useAPI, unwrapResults } from '@/lib/swr'
 import type { Paciente, PaginatedResponse, Usuario, Categoria, Prioridad, Estado } from '@/lib/types'
@@ -12,8 +12,7 @@ import ColaDeLlamados from '@/components/ColaDeLlamados'
 import { TableSkeleton } from '@/components/Skeleton'
 import CrearPacienteModal from '@/components/CrearPacienteModal'
 import FiltroPildoras from '@/components/FiltroPildoras'
-import MenuAcciones from '@/components/MenuAcciones'
-import { useToast } from '@/lib/toast-context'
+import BotonActualizar from '@/components/BotonActualizar'
 
 type Vista = 'tabla' | 'cola'
 
@@ -24,7 +23,6 @@ const ESTADOS = Object.entries(ESTADO_LABELS) as [Estado, string][]
 
 export default function PacientesPage() {
   const { user } = useAuth()
-  const { toast } = useToast()
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -307,26 +305,7 @@ export default function PacientesPage() {
                 Nuevo paciente
               </button>
             )}
-            <MenuAcciones
-              acciones={[
-                {
-                  label: "Actualizar",
-                  detalle: `${pacientes.length} paciente${pacientes.length !== 1 ? "s" : ""} en la vista`,
-                  tono: "azul",
-                  icon: <FiRefreshCw size={13} aria-hidden="true" />,
-                  onClick: () => void actualizarPacientes(),
-                },
-                {
-                  label: "Copiar enlace",
-                  detalle: "De esta vista con sus filtros",
-                  tono: "gris",
-                  icon: <FiLink size={13} aria-hidden="true" />,
-                  onClick: () => {
-                    void navigator.clipboard?.writeText(window.location.href).then(() => toast.info("Enlace copiado."));
-                  },
-                },
-              ]}
-            />
+            <BotonActualizar titulo="Actualizar pacientes" onClick={actualizarPacientes} />
           </div>
         </div>
       </div>

@@ -1,7 +1,6 @@
 from django.urls import re_path
 
 from .views import (
-    CompletarTelefonosView,
     ExportarHistorialImportacionesMesView,
     HistorialImportacionesMesView,
     HistorialImportacionesView,
@@ -14,7 +13,6 @@ from .views import (
     ObservacionesRevisionImportacionView,
     ObservacionesRevisionMasivaView,
     PlantillaImportacionView,
-    PlantillaTelefonosView,
     CargasRevertiblesView,
     ResumenCargasView,
     PrevisualizarDerivacionesPegadasView,
@@ -39,8 +37,6 @@ urlpatterns = [
     re_path(r"^importar/historial/corte/(?P<pk>\d+)/?$", ImportacionMensualDetalleView.as_view(), name="importar-historial-corte"),
     re_path(r"^importar/plantilla/?$", PlantillaImportacionView.as_view(), name="importar-plantilla"),
     re_path(r"^importar/reset/?$", ResetPoblacionView.as_view(), name="importar-reset"),
-    re_path(r"^importar/telefonos/?$", CompletarTelefonosView.as_view(), name="importar-telefonos"),
-    re_path(r"^importar/telefonos/plantilla/?$", PlantillaTelefonosView.as_view(), name="importar-telefonos-plantilla"),
     re_path(r"^importar/resumen-cargas/?$", ResumenCargasView.as_view(), name="importar-resumen-cargas"),
     re_path(r"^importar/cargas-revertibles/?$", CargasRevertiblesView.as_view(), name="importar-cargas-revertibles"),
 ]

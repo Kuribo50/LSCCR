@@ -16,18 +16,19 @@ import type { Column, FilterFn, VisibilityState } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEntradaFilas } from "@/lib/useEntradaFilas";
 import {
+  FiAlertTriangle,
   FiCalendar,
   FiCheck,
   FiChevronDown,
   FiChevronUp,
   FiFilter,
-  FiLink,
   FiMinus,
   FiRefreshCw,
   FiSearch,
   FiUserPlus,
+  FiUserX,
   FiUsers,
-  FiX,
+  FiX
 } from "react-icons/fi";
 import { motion } from "framer-motion";
 import dynamic from "next/dynamic";
@@ -35,9 +36,9 @@ import { useRouter } from "next/navigation";
 import { TONO_CATEGORIA } from "@/components/AgendaGrid";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import MenuAcciones from "@/components/MenuAcciones";
-import { useToast } from "@/lib/toast-context";
 import SectorBadge from "@/components/SectorBadge";
 import BadgePrioridad from "@/components/BadgePrioridad";
+import BadgeRiesgo, { etiquetaRiesgo, ORDEN_RIESGO } from "@/components/BadgeRiesgo";
 import LoaderKine from "@/components/LoaderKine";
 import EmptyState from "@/components/EmptyState";
 import FilterPopover, {
@@ -53,7 +54,7 @@ import { formatearRut } from "@/lib/rut";
 import { sectorColorClasses } from "@/lib/sectores";
 import { useAPI, unwrapResults } from "@/lib/swr";
 import { usePersistentTableState } from "@/lib/tables/usePersistentTableState";
-import type { Categoria, Paciente, PaginatedResponse, Prioridad } from "@/lib/types";
+import type { Categoria, Paciente, PaginatedResponse, Prioridad, RiesgoNivel } from "@/lib/types";
 import { CATEGORIA_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import {
   calcularDiasDesde,
@@ -91,6 +92,8 @@ type MyPatientRow = {
   dias_ingreso: number;
   prioridad: Prioridad;
   prioridadLabel: string;
+  riesgo: RiesgoNivel | null;
+  riesgoLabel: string;
   categoria: Categoria;
   categoriaLabel: string;
   proxima_atencion: string | null;
@@ -131,6 +134,39 @@ function claveAgenda(paciente: Paciente) {
   return paciente.proxima_atencion ? "AGENDADO" : "SIN_AGENDA";
 }
 
+/**
+ * Inasistencias sin justificar del paciente. Con 2 o más el sistema sugiere evaluar abandono
+ * (misma regla que la ficha, "Riesgo de abandono" y el backend).
+ */
+function ChipInasistencias({ paciente }: { paciente: Paciente }) {
+  const n = paciente.n_inasistencias ?? 0;
+  if (n <= 0) return null;
+  const riesgo = n >= 2;
+  const total = paciente.inasistencias_count ?? n;
+  const detalle = `${n} inasistencia${n !== 1 ? "s" : ""} sin justificar${total > n ? ` (${total} en total)` : ""}.`;
+  return (
+    <span
+      title={riesgo ? `${detalle} Evaluar posible abandono.` : detalle}
+      aria-label={riesgo ? `${detalle} Evaluar posible abandono.` : detalle}
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-px text-[10.5px] font-bold ring-1 ring-inset ${
+        riesgo
+          ? "bg-red-50 text-red-700 ring-red-200 dark:bg-red-500/15 dark:text-red-200 dark:ring-red-500/30"
+          : "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-200 dark:ring-amber-500/30"
+      }`}
+    >
+      <FiUserX size={10} aria-hidden="true" />
+      {n} inasist.
+    </span>
+  );
+}
+
+/** La sesión agendada ya pasó y sigue como "próxima": hay que reagendarla o registrar qué ocurrió. */
+function sesionVencida(iso: string | null) {
+  if (!iso) return false;
+  const t = new Date(iso).getTime();
+  return !Number.isNaN(t) && t < Date.now();
+}
+
 /** "Hoy 10:30", "Mañana 09:00" o "lun 18 nov · 11:00". */
 function textoProximaSesion(iso: string) {
   const fecha = new Date(iso);
@@ -155,6 +191,7 @@ const BASE_COLUMN_VISIBILITY: VisibilityState = {
   edad: true,
   categoriaLabel: true,
   prioridadLabel: true,
+  riesgoLabel: true,
   proxima_atencion: true,
   dias_ingreso: true,
   fecha_ingreso: true,
@@ -172,6 +209,7 @@ function getResponsiveColumnVisibility(width: number): VisibilityState {
       edad: false,
       categoriaLabel: false,
       prioridadLabel: false,
+      riesgoLabel: false,
       dias_ingreso: false,
       fecha_ingreso: false,
       sector_cesfam: false,
@@ -190,10 +228,11 @@ function getResponsiveColumnVisibility(width: number): VisibilityState {
 const COLUMN_SIZING: Record<string, number> = {
   seleccion: 44,
   kine: 140,
-  nombre: 230,
+  nombre: 262,
   edad: 68,
   categoriaLabel: 140,
   prioridadLabel: 104,
+  riesgoLabel: 92,
   proxima_atencion: 150,
   dias_ingreso: 92,
   fecha_ingreso: 100,
@@ -210,6 +249,7 @@ const COLUMN_ORDER = [
   "edad",
   "categoriaLabel",
   "prioridadLabel",
+  "riesgoLabel",
   "proxima_atencion",
   "dias_ingreso",
   "fecha_ingreso",
@@ -237,7 +277,6 @@ export default function MisPacientesPage() {
   // "Guardar como grupo" crea el grupo aqui mismo y luego lleva a /grupos.
   const [nuevoGrupo, setNuevoGrupo] = useState<number[] | null>(null);
   const router = useRouter();
-  const { toast } = useToast();
   const [openFilter, setOpenFilter] = useState<string | null>(null);
   const [draftFilters, setDraftFilters] = useState<FilterDraftState>({});
   const [filterQueries, setFilterQueries] = useState<FilterQueryState>({});
@@ -418,6 +457,8 @@ export default function MisPacientesPage() {
             dias_ingreso: calcularDiasDesde(fechaIngreso) ?? 0,
             prioridad: patient.prioridad,
             prioridadLabel: toCapitalizedWords(prioridadLabel),
+            riesgo: patient.riesgo_nivel ?? null,
+            riesgoLabel: etiquetaRiesgo(patient.riesgo_nivel),
             categoria: patient.categoria,
             categoriaLabel,
             proxima_atencion: patient.proxima_atencion,
@@ -463,6 +504,7 @@ export default function MisPacientesPage() {
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-500">
               <span className="truncate">{info.row.original.rut}</span>
               <AlertaChip alerta={info.row.original.patient.alerta} />
+              <ChipInasistencias paciente={info.row.original.patient} />
             </p>
           </div>
         ),
@@ -499,6 +541,16 @@ export default function MisPacientesPage() {
         meta: { label: "Prioridad", filterable: true } satisfies ColumnMeta,
         cell: (info) => <BadgePrioridad prioridad={info.row.original.prioridad} />,
       }),
+      columnHelper.accessor("riesgoLabel", {
+        header: "Riesgo",
+        enableColumnFilter: true,
+        filterFn: multiSelectFilter,
+        // Alto primero; los que no se evalúan (egresados) al final.
+        sortingFn: (a, b) =>
+          (a.original.riesgo ? ORDEN_RIESGO[a.original.riesgo] : 9) - (b.original.riesgo ? ORDEN_RIESGO[b.original.riesgo] : 9),
+        meta: { label: "Riesgo de abandono", filterable: true } satisfies ColumnMeta,
+        cell: (info) => <BadgeRiesgo nivel={info.row.original.riesgo} factores={info.row.original.patient.riesgo_factores} />,
+      }),
       columnHelper.accessor("proxima_atencion", {
         header: "Próxima sesión",
         enableColumnFilter: false,
@@ -508,7 +560,20 @@ export default function MisPacientesPage() {
           (b.original.proxima_atencion ? dateSortValue(b.original.proxima_atencion) : Number.MAX_SAFE_INTEGER),
         meta: { label: "Próxima sesión" } satisfies ColumnMeta,
         cell: (info) =>
-          info.getValue() ? (
+          sesionVencida(info.getValue() as string | null) ? (
+            <span
+              className="inline-flex min-w-0 flex-col leading-tight"
+              title="La sesión agendada ya pasó. Reagéndala o registra qué ocurrió."
+            >
+              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-200">
+                <FiAlertTriangle size={11} aria-hidden="true" />
+                Vencida
+              </span>
+              <span className="mt-0.5 whitespace-nowrap text-[11px] font-medium text-slate-500 dark:text-ink-black-300">
+                {textoProximaSesion(info.getValue() as string)}
+              </span>
+            </span>
+          ) : info.getValue() ? (
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-blue-700 dark:text-blue-200">
               <FiCalendar size={12} aria-hidden="true" />
               {textoProximaSesion(info.getValue() as string)}
@@ -724,7 +789,7 @@ export default function MisPacientesPage() {
             setAgendando(p);
           }}
           className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 ${
-            p.proxima_atencion
+            p.proxima_atencion && !sesionVencida(p.proxima_atencion)
               ? "border border-slate-200 bg-white text-slate-700 hover:border-blue-300 hover:text-blue-700 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-100"
               : "bg-blue-500 text-white hover:bg-blue-600"
           }`}
@@ -741,7 +806,7 @@ export default function MisPacientesPage() {
     <div className="ccr-waitlist-page flex h-[max(520px,calc(100dvh-64px-1.5rem))] flex-col overflow-hidden border border-slate-200 bg-white text-[13px] dark:border-ink-black-600 dark:bg-ink-black-800 sm:h-[max(520px,calc(100dvh-64px-2rem))]">
       <header className="ccr-waitlist-toolbar shrink-0 border-b border-slate-200 bg-white px-5 py-4 dark:border-ink-black-600 dark:bg-ink-black-800">
         <div className="space-y-3">
-          <h1 className="sr-only">{esKine ? "Mis pacientes" : "Pacientes ingresados"}</h1>
+          <h1 className="sr-only">Ingresados</h1>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-3">
             <div className="relative order-1 min-w-0 flex-1 sm:max-w-sm">
               <FiSearch className="ccr-waitlist-search-icon pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" size={15} aria-hidden="true" />
@@ -819,15 +884,6 @@ export default function MisPacientesPage() {
                     tono: "azul",
                     icon: <FiUsers size={13} aria-hidden="true" />,
                     onClick: () => setGrupos({}),
-                  },
-                  {
-                    label: "Copiar enlace",
-                    detalle: "De esta vista",
-                    tono: "gris",
-                    icon: <FiLink size={13} aria-hidden="true" />,
-                    onClick: () => {
-                      void navigator.clipboard?.writeText(window.location.href).then(() => toast.info("Enlace copiado."));
-                    },
                   },
                 ]}
               />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import type { IconType } from "react-icons";
 import {
   FiAlertTriangle,
@@ -14,7 +14,7 @@ import {
   FiXCircle,
 } from "react-icons/fi";
 import { formatearFechaHoraCorta } from "@/lib/utils";
-import SelectFiltro from "@/components/SelectFiltro";
+import BadgeEstado from "@/components/BadgeEstado";
 import type { HistorialAccionPaciente, HistorialAccionTipo } from "@/lib/types";
 
 // Cada tipo de evento del historial mapea a un icono, un color y una etiqueta.
@@ -89,19 +89,21 @@ function claveMes(fecha: string) {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
-/** Historial de movimientos agrupado por mes, del mas reciente al mas antiguo. */
+type Fila =
+  | { clase: "mes"; mes: string; total: number }
+  | { clase: "evento"; accion: HistorialAccionPaciente };
+
+/**
+ * Historial como un árbol: los cambios de estado forman el tronco y todo lo que
+ * ocurre entre ellos (contactos, agenda, inasistencias) cuelga como una rama.
+ * Del más reciente al más antiguo, con un nodo por mes.
+ */
 export default function TimelinePaciente({
   acciones,
 }: {
   acciones: HistorialAccionPaciente[];
 }) {
-  const [tipo, setTipo] = useState("TODOS");
-  const conteo = useMemo(() => {
-    const c: Record<string, number> = {};
-    for (const a of acciones) c[a.tipo] = (c[a.tipo] ?? 0) + 1;
-    return c;
-  }, [acciones]);
-  const filtradas = tipo === "TODOS" ? acciones : acciones.filter((a) => a.tipo === tipo);
+  const reducir = useReducedMotion();
 
   if (acciones.length === 0) {
     return (
@@ -111,99 +113,157 @@ export default function TimelinePaciente({
     );
   }
 
-  const grupos: { mes: string; items: HistorialAccionPaciente[] }[] = [];
-  for (const accion of filtradas) {
+  const totales = new Map<string, number>();
+  for (const a of acciones) {
+    const mes = claveMes(a.fecha);
+    totales.set(mes, (totales.get(mes) ?? 0) + 1);
+  }
+  const filas: Fila[] = [];
+  let mesActual = "";
+  for (const accion of acciones) {
     const mes = claveMes(accion.fecha);
-    const ultimo = grupos[grupos.length - 1];
-    if (ultimo && ultimo.mes === mes) ultimo.items.push(accion);
-    else grupos.push({ mes, items: [accion] });
+    if (mes !== mesActual) {
+      filas.push({ clase: "mes", mes, total: totales.get(mes) ?? 0 });
+      mesActual = mes;
+    }
+    filas.push({ clase: "evento", accion });
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="w-full sm:w-64">
-          <SelectFiltro
-            label="Tipo de evento"
-            value={tipo}
-            onChange={setTipo}
-            todos={{ value: "TODOS", label: `Todos (${acciones.length})` }}
-            opciones={(Object.keys(conteo) as HistorialAccionTipo[]).map((t) => ({
-              value: t,
-              label: `${TIPO_META[t]?.etiqueta ?? t} (${conteo[t]})`,
-            }))}
-          />
-        </div>
-      </div>
-      {grupos.map((grupo) => (
-        <section key={grupo.mes} aria-label={grupo.mes}>
-          <h4 className="mb-2.5 flex items-center gap-2 text-[11px] font-bold text-slate-500 dark:text-ink-black-300">
-            {grupo.mes}
-            <span className="h-px flex-1 bg-slate-100 dark:bg-ink-black-700" aria-hidden="true" />
-            <span className="font-semibold normal-case text-slate-500 dark:text-slate-400">
-              {grupo.items.length} movimiento{grupo.items.length !== 1 ? "s" : ""}
-            </span>
-          </h4>
-          <ol className="relative">
-            {grupo.items.map((accion, index) => {
-              const meta = TIPO_META[accion.tipo] ?? TIPO_META.CAMBIO_ESTADO;
-              const Icon = meta.icon;
-              const isLast = index === grupo.items.length - 1;
+    <div>
+      <ol className="relative">
+        <motion.span
+          aria-hidden="true"
+          initial={reducir ? false : { scaleY: 0 }}
+          animate={{ scaleY: 1 }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+          style={{ originY: 0 }}
+          className="absolute bottom-3 left-[11px] top-3 w-0.5 rounded-full bg-gradient-to-b from-blue-300 via-slate-200 to-slate-100 dark:from-blue-500/60 dark:via-ink-black-600 dark:to-ink-black-700"
+        />
+        {filas.map((fila, index) => {
+          const retraso = reducir ? 0 : Math.min(index * 0.045, 0.6);
+          const entrada = {
+            initial: reducir ? false : ({ opacity: 0, x: -10 } as const),
+            animate: { opacity: 1, x: 0 },
+            transition: { duration: 0.28, delay: retraso, ease: "easeOut" as const },
+          };
 
-              return (
-                <li key={`${accion.tipo}-${accion.fecha}-${index}`} className="relative flex gap-3">
-                  {!isLast && (
-                    <span aria-hidden="true" className="absolute bottom-0 left-[15px] top-8 w-px bg-slate-200 dark:bg-ink-black-600" />
+          if (fila.clase === "mes") {
+            return (
+              <motion.li
+                key={`mes-${fila.mes}`}
+                {...entrada}
+                className="relative flex h-7 items-center pl-10 [&:not(:first-child)]:mt-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute left-[5px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-slate-300 bg-white dark:border-ink-black-500 dark:bg-ink-black-800"
+                />
+                <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-ink-black-300">
+                  {fila.mes}
+                </span>
+                <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300">
+                  {fila.total}
+                </span>
+              </motion.li>
+            );
+          }
+
+          const { accion } = fila;
+          const meta = TIPO_META[accion.tipo] ?? TIPO_META.CAMBIO_ESTADO;
+          const Icon = meta.icon;
+          const esTronco = accion.tipo === "CAMBIO_ESTADO";
+
+          // "A -> B" ya se ve como insignias de estado: no repetirlo en texto.
+          const repiteEstados = esTronco && Boolean(accion.estado_anterior && accion.estado_nuevo) && accion.descripcion.includes("->");
+          const detalle = (
+            <>
+              {accion.descripcion && !repiteEstados && (
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-ink-black-200">{accion.descripcion}</p>
+              )}
+              {(accion.fecha_programada || accion.nueva_fecha) && (
+                <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-ink-black-200">
+                  {accion.fecha_programada && (
+                    <span className="rounded-md bg-slate-100 px-1.5 py-0.5 tabular-nums dark:bg-ink-black-700">
+                      {formatearFechaHoraCorta(accion.fecha_programada)}
+                    </span>
                   )}
-                  <span className={`relative z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ring-4 ${ICONO[meta.tono]}`}>
-                    <Icon size={14} aria-hidden="true" />
-                  </span>
+                  {accion.fecha_programada && accion.nueva_fecha && (
+                    <FiArrowRight size={11} className="text-slate-500 dark:text-slate-400" aria-label="cambia a" />
+                  )}
+                  {accion.nueva_fecha && (
+                    <span className="rounded-md bg-blue-50 px-1.5 py-0.5 tabular-nums text-blue-700 dark:bg-blue-500/15 dark:text-blue-200">
+                      {formatearFechaHoraCorta(accion.nueva_fecha)}
+                    </span>
+                  )}
+                </div>
+              )}
+              {accion.observacion && (
+                <p className="mt-1.5 border-l-2 border-slate-200 pl-2.5 text-xs italic leading-relaxed text-slate-500 dark:border-ink-black-600 dark:text-ink-black-300">
+                  {accion.observacion}
+                </p>
+              )}
+            </>
+          );
 
-                  <div className={`min-w-0 flex-1 ${isLast ? "" : "pb-4"}`}>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="text-[13px] font-bold text-slate-900 dark:text-ink-black-50">{accion.titulo}</p>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${PILL[meta.tono]}`}>{meta.etiqueta}</span>
-                      <time dateTime={accion.fecha} className="ml-auto shrink-0 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                        {formatearFechaHoraCorta(accion.fecha)}
-                      </time>
-                    </div>
-                    <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
-                      {accion.usuario_nombre ?? "Sistema"}
-                    </p>
-                    {accion.descripcion && (
-                      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-ink-black-200">{accion.descripcion}</p>
-                    )}
-                    {(accion.fecha_programada || accion.nueva_fecha) && (
-                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-ink-black-200">
-                        {accion.fecha_programada && (
-                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 tabular-nums dark:bg-ink-black-700">
-                            {formatearFechaHoraCorta(accion.fecha_programada)}
-                          </span>
-                        )}
-                        {accion.fecha_programada && accion.nueva_fecha && (
-                          <FiArrowRight size={11} className="text-slate-500 dark:text-slate-400" aria-label="cambia a" />
-                        )}
-                        {accion.nueva_fecha && (
-                          <span className="rounded-md bg-blue-50 px-1.5 py-0.5 tabular-nums text-blue-700 dark:bg-blue-500/15 dark:text-blue-200">
-                            {formatearFechaHoraCorta(accion.nueva_fecha)}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                    {accion.observacion && (
-                      <p className="mt-1.5 border-l-2 border-slate-200 pl-2.5 text-xs italic leading-relaxed text-slate-500 dark:border-ink-black-600 dark:text-ink-black-300">
-                        {accion.observacion}
-                      </p>
-                    )}
+          if (esTronco) {
+            return (
+              <motion.li key={`${accion.tipo}-${accion.fecha}-${index}`} {...entrada} className="relative pb-3 pl-10 pt-1">
+                <span className={`absolute left-0 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-full ring-4 ${ICONO[meta.tono]}`}>
+                  <Icon size={12} aria-hidden="true" />
+                </span>
+                <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-sm dark:border-ink-black-600 dark:bg-ink-black-800">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <p className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{accion.titulo}</p>
+                    <time dateTime={accion.fecha} className="ml-auto shrink-0 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                      {formatearFechaHoraCorta(accion.fecha)}
+                    </time>
                   </div>
-                </li>
-              );
-            })}
-          </ol>
-        </section>
-      ))}
-      <p className="border-t border-slate-100 pt-3 text-[11px] font-semibold text-slate-500 dark:border-ink-black-700 dark:text-slate-400">
-        {filtradas.length} de {acciones.length} eventos · del más reciente al más antiguo
+                  {accion.estado_anterior && accion.estado_nuevo && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      <BadgeEstado estado={accion.estado_anterior} />
+                      <FiArrowRight size={12} className="text-slate-400" aria-hidden="true" />
+                      <BadgeEstado estado={accion.estado_nuevo} />
+                    </div>
+                  )}
+                  <p className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
+                    {accion.usuario_nombre ?? "Sistema"}
+                  </p>
+                  {detalle}
+                </div>
+              </motion.li>
+            );
+          }
+
+          return (
+            <motion.li key={`${accion.tipo}-${accion.fecha}-${index}`} {...entrada} className="relative pb-2.5 pl-[60px]">
+              {/* Rama: sale del tronco, dobla y termina en el nodo del evento. */}
+              <span
+                aria-hidden="true"
+                className="absolute -top-2 left-[11px] h-[30px] w-[22px] rounded-bl-[12px] border-b-2 border-l-2 border-slate-200 dark:border-ink-black-600"
+              />
+              <span className={`absolute left-[33px] top-[12px] z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full ring-4 ${ICONO[meta.tono]}`}>
+                <Icon size={11} aria-hidden="true" />
+              </span>
+              <div className="rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-ink-black-700 dark:bg-ink-black-900/40">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p className="text-[13px] font-bold text-slate-900 dark:text-ink-black-50">{accion.titulo}</p>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${PILL[meta.tono]}`}>{meta.etiqueta}</span>
+                  <time dateTime={accion.fecha} className="ml-auto shrink-0 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                    {formatearFechaHoraCorta(accion.fecha)}
+                  </time>
+                </div>
+                <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
+                  {accion.usuario_nombre ?? "Sistema"}
+                </p>
+                {detalle}
+              </div>
+            </motion.li>
+          );
+        })}
+      </ol>
+      <p className="mt-2 border-t border-slate-100 pt-3 text-[11px] font-semibold text-slate-500 dark:border-ink-black-700 dark:text-slate-400">
+        {acciones.length} evento{acciones.length !== 1 ? "s" : ""} · del más reciente al más antiguo
       </p>
     </div>
   );

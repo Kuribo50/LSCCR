@@ -41,6 +41,7 @@ El orden importa: primero la base, luego el backend y al final el frontend.
    | `NEXT_PUBLIC_API_PROXY` | `1` |
    | `NEXT_API_PROXY_TARGET` | `https://lista-espera-ccr-api.onrender.com` |
    | `BACKEND_INTERNAL_URL` | `https://lista-espera-ccr-api.onrender.com` |
+   | `NEXT_PUBLIC_DEMO_MODE` | `true` (muestra el panel «Accesos de prueba» en el login; se aplica al construir) |
 
 4. **Deploy**. Al terminar te da la URL pública (`https://xxx.vercel.app`).
 

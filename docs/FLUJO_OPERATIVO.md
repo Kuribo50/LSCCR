@@ -11,8 +11,8 @@ codigo el rol sigue siendo `KINE`.
 | Rol | Que hace | Donde se aplica |
 | --- | --- | --- |
 | `ADMIN` | Todo, incluida la mantencion de cortes y la gestion de usuarios. | `IsAdminRole` |
-| `MEDICO` | Solo carga derivaciones de TrakCare: Importar, Historial de cortes, Completar telefonos. Revierte su propia carga durante 10 minutos. Sin acceso a pacientes, reportes ni Revision de carga. | `IsAdminOrMedicoRole`, `BloqueaMedicoMixin` |
-| `KINE` + `es_encargado` | Profesional encargado: lo del profesional mas Revision de carga, Completar telefonos y correccion a fondo de cualquier paciente (incluido el responsable). Puede haber varios; el Admin lo marca en Usuarios. | `IsAdminOrEncargado`, `es_encargado()` |
+| `MEDICO` | Solo carga derivaciones de TrakCare: Importar, Historial de cortes. Revierte su propia carga durante 10 minutos. Sin acceso a pacientes, reportes ni Revision de carga. | `IsAdminOrMedicoRole`, `BloqueaMedicoMixin` |
+| `KINE` + `es_encargado` | Profesional encargado: lo del profesional mas Revision de carga y correccion a fondo de cualquier paciente (incluido el responsable). Puede haber varios; el Admin lo marca en Usuarios. | `IsAdminOrEncargado`, `es_encargado()` |
 | `KINE` | Profesional: toma pacientes y trabaja su cartera (llamados, agenda, estados). De los datos del paciente solo edita `telefono`, `telefono_recados` y `email`. | `PacienteViewSet.update` |
 
 El frontend replica estas reglas en `frontend/lib/roles.ts` (menu y bloqueo
@@ -159,15 +159,12 @@ paciente queda en "Sin telefono" en la cola de llamados. Hay dos vias:
 - Importacion mensual: si la planilla trae columnas `TELEFONO`/`FONO`/`CELULAR`
   y `TELEFONO RECADOS`, se guardan en los pacientes nuevos y completan los
   telefonos vacios de pacientes ya registrados (recurrentes).
-- Completar telefonos (en `/importar`): se descarga "Pacientes sin telefono"
-  (RUT y nombre de los activos sin numero), se completa con la ficha clinica y
-  se sube. Primero previsualiza; al confirmar, solo llena campos vacios.
 
 Reglas (`apps/pacientes/telefonos.py`): un telefono existente nunca se pisa;
 si el archivo trae otro numero y ambos campos estan ocupados, queda como
 conflicto para revisar a mano. Los numeros se guardan como `+56XXXXXXXXX`
 cuando tienen 9 digitos (u 11 con el 56); 8 digitos se guardan sin prefijo
-porque es ambiguo. Completar telefonos no genera movimientos de estado.
+porque es ambiguo. Completar telefonos al importar no genera movimientos de estado.
 
 ## Reportes
 

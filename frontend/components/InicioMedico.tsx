@@ -118,11 +118,6 @@ export default function InicioMedico() {
           titulo="Pendientes de teléfono"
           valor={data?.pendientes_telefono ?? 0}
           detalle="Pacientes activos sin número registrado"
-          accion={
-            <Link href="/importar#telefonos" className="text-[12px] font-bold text-[color:var(--action)] hover:underline">
-              Completar teléfonos →
-            </Link>
-          }
         />
       </section>
 

@@ -4,12 +4,14 @@
 // Se dibuja en un portal con posición fija, así no la recorta un contenedor
 // con overflow-hidden (por ejemplo, la grilla del calendario de cortes).
 
-import { useCallback, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 
 const ANCHO = 248;
 const MARGEN = 8;
+/** Tiempo que el mouse debe quedarse encima antes de mostrar la tarjeta. */
+const DEMORA_MS = 180;
 
 export interface FilaInfo {
   label: string;
@@ -61,8 +63,33 @@ export default function InfoHover({
   const [abierto, setAbierto] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; arriba: boolean } | null>(null);
 
-  const abrir = useCallback(() => setAbierto(true), []);
-  const cerrar = useCallback(() => setAbierto(false), []);
+  // Se abre solo si el mouse se MUEVE sobre el elemento y se queda un instante.
+  // Con mouseenter bastaba que la pantalla apareciera bajo un cursor quieto (por
+  // ejemplo al llegar desde otra sección) para que la tarjeta saliera sola.
+  const espera = useRef<number | null>(null);
+  const cancelarEspera = useCallback(() => {
+    if (espera.current !== null) window.clearTimeout(espera.current);
+    espera.current = null;
+  }, []);
+  const abrirConMouse = useCallback((e: React.MouseEvent) => {
+    // Los movimientos "sintéticos" que el navegador emite al cambiar la página
+    // bajo el cursor no tienen desplazamiento: esos no cuentan.
+    if (e.movementX === 0 && e.movementY === 0) return;
+    if (abierto || espera.current !== null) return;
+    espera.current = window.setTimeout(() => {
+      espera.current = null;
+      setAbierto(true);
+    }, DEMORA_MS);
+  }, [abierto]);
+  const cerrar = useCallback(() => {
+    cancelarEspera();
+    setAbierto(false);
+  }, [cancelarEspera]);
+  // Con teclado se abre al enfocar, pero no por un foco puesto con el mouse.
+  const abrirConFoco = useCallback((e: React.FocusEvent<HTMLElement>) => {
+    if (e.target.matches(":focus-visible")) setAbierto(true);
+  }, []);
+  useEffect(() => cancelarEspera, [cancelarEspera]);
 
   // Arriba del elemento si cabe; si no, abajo. Siempre dentro de la ventana.
   useLayoutEffect(() => {
@@ -78,9 +105,9 @@ export default function InfoHover({
     <Etiqueta
       ref={ref as React.RefObject<HTMLDivElement & HTMLSpanElement>}
       className={className}
-      onMouseEnter={abrir}
+      onMouseMove={abrirConMouse}
       onMouseLeave={cerrar}
-      onFocus={abrir}
+      onFocus={abrirConFoco}
       onBlur={cerrar}
       aria-describedby={abierto ? id : undefined}
     >

@@ -4,8 +4,8 @@ import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import dynamic from "next/dynamic";
-import { FiCalendar, FiLink, FiPlus, FiRefreshCw, FiSearch, FiUsers, FiX } from "react-icons/fi";
-import MenuAcciones from "@/components/MenuAcciones";
+import { FiCalendar, FiPlus, FiSearch, FiUsers, FiX } from "react-icons/fi";
+import BotonActualizar from "@/components/BotonActualizar";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import {
   BadgeTipoGrupo,
@@ -218,26 +218,7 @@ function GruposContenido() {
                 Nuevo grupo
               </button>
             )}
-            <MenuAcciones
-              acciones={[
-                {
-                  label: "Actualizar",
-                  detalle: "Vuelve a cargar los grupos",
-                  tono: "azul",
-                  icon: <FiRefreshCw size={13} aria-hidden="true" />,
-                  onClick: () => void actualizarGrupos(),
-                },
-                {
-                  label: "Copiar enlace",
-                  detalle: "Del grupo que tienes abierto",
-                  tono: "gris",
-                  icon: <FiLink size={13} aria-hidden="true" />,
-                  onClick: () => {
-                    void navigator.clipboard?.writeText(window.location.href).then(() => toast.info("Enlace copiado."));
-                  },
-                },
-              ]}
-            />
+            <BotonActualizar titulo="Actualizar grupos" onClick={actualizarGrupos} />
           </div>
         </div>
       </header>

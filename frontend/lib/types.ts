@@ -68,6 +68,8 @@ export interface Paciente {
   responsable_nombre?: string | null;
   estado: Estado;
   fecha_cambio_estado: string | null;
+  /** Cuándo entró a la cola de Llamados (al tomarlo o asignarlo, o al volver a la lista). */
+  fecha_en_llamados?: string | null;
   n_intentos_contacto: number;
   n_inasistencias: number;
   fecha_ultima_inasistencia: string | null;
@@ -89,6 +91,10 @@ export interface Paciente {
   fecha_ingreso: string | null;
   fecha_siguiente_cita: string | null;
   proxima_atencion: string | null;
+  /** Riesgo de abandono como categoría (null si ya no está activo) y sus factores. */
+  riesgo_score?: number;
+  riesgo_nivel?: RiesgoNivel | null;
+  riesgo_factores?: string[];
   /** Cuando el paciente pidio que lo llamen otro dia. */
   proximo_llamado?: string | null;
   /** Llamados sin respuesta en el estado actual. */
@@ -413,27 +419,6 @@ export interface ImportacionResultado {
   revertible_hasta?: string;
   /** Por qué esta carga no se puede revertir (p. ej. sobrescribió un mes). */
   no_revertible_motivo?: string;
-}
-
-export type ResultadoTelefono = "ACTUALIZADO" | "SIN_CAMBIOS" | "CONFLICTO" | "NO_ENCONTRADO" | "INVALIDO";
-
-export interface CompletarTelefonosResultado {
-  total: number;
-  actualizados: number;
-  sin_cambios: number;
-  conflictos: number;
-  no_encontrados: number;
-  invalidos: number;
-  aplicado: boolean;
-  detalle: {
-    fila: number | null;
-    rut: string;
-    nombre?: string;
-    telefono?: string;
-    telefono_recados?: string;
-    resultado: ResultadoTelefono;
-    motivo: string;
-  }[];
 }
 
 export interface ImportacionErrorDetalle {
@@ -920,12 +905,23 @@ export interface InasistenciaPacienteResumen {
   estado_label: string;
   kine_nombre: string | null;
   telefono: string;
+  telefono_recados: string;
+  /** Cita vigente (ISO) o null si no tiene una programada. */
+  proxima_atencion: string | null;
+  diagnostico: string;
+  /** Contador del paciente: inasistencias sin justificar (alerta de abandono). */
+  n_inasistencias: number;
   total: number;
   no_justificadas: number;
   justificadas: number;
-  ultima_fecha: string;
+  /** null cuando el paciente entra solo por riesgo de abandono (sin faltas). */
+  ultima_fecha: string | null;
   ultimo_motivo: string;
   detalle: InasistenciaDetalle[];
+  /** Puntaje 0-100 de riesgo de abandono; null si el paciente ya no está activo. */
+  riesgo_score: number | null;
+  riesgo_nivel: RiesgoNivel | null;
+  riesgo_factores: string[];
 }
 
 export interface InasistenciasResumen {

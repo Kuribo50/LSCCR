@@ -955,17 +955,6 @@ class CompletarEdadesTests(APITestCase):
         self.assertEqual(nuevo.edad, 55)
 
 
-def excel_telefonos(headers, rows):
-    wb = Workbook()
-    ws = wb.active
-    ws.append(headers)
-    for row in rows:
-        ws.append(row)
-    output = BytesIO()
-    wb.save(output)
-    return output.getvalue()
-
-
 class NormalizarTelefonoTests(APITestCase):
     def test_formatos_chilenos(self):
         from apps.pacientes.telefonos import normalizar_telefono
@@ -1005,14 +994,6 @@ class TelefonosImportacionTests(APITestCase):
         datos.update(extra)
         return Paciente.objects.create(rut=rut, **datos)
 
-    def subir_telefonos(self, rows, aplicar, headers=("RUT", "TELEFONO", "TELEFONO RECADOS")):
-        archivo = SimpleUploadedFile(
-            "telefonos.xlsx", excel_telefonos(list(headers), rows), content_type=EXCEL_CONTENT_TYPE,
-        )
-        return self.client.post(
-            "/api/importar/telefonos/", {"archivo": archivo, "aplicar": aplicar}, format="multipart",
-        )
-
     def importar(self, headers, rows):
         archivo = SimpleUploadedFile(
             "deriv.xlsx", excel_derivaciones_con_headers(headers, rows), content_type=EXCEL_CONTENT_TYPE,
@@ -1041,89 +1022,6 @@ class TelefonosImportacionTests(APITestCase):
         self.assertEqual(response.data["telefonos_completados"], 1)
         existente.refresh_from_db()
         self.assertEqual(existente.telefono, "+56912345678")
-
-    def test_previsualizar_no_modifica(self):
-        paciente = self.paciente("111111111")
-        response = self.subir_telefonos([["11.111.111-1", "912345678", ""]], aplicar=False)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["actualizados"], 1)
-        self.assertFalse(response.data["aplicado"])
-        paciente.refresh_from_db()
-        self.assertEqual(paciente.telefono, "")
-
-    def test_aplicar_completa_solo_vacios_y_reporta(self):
-        vacio = self.paciente("111111111")
-        rederivado = self.paciente("111111111", diagnostico="Hombro")
-        con_fono = self.paciente("222222222", telefono="+56911111111")
-        mismo = self.paciente("333333333", telefono="+56933333333")
-        movimientos_antes = MovimientoPaciente.objects.count()
-
-        response = self.subir_telefonos([
-            ["11111111-1", 912345678, "223456789"],
-            ["22222222-2", "987654321", ""],
-            ["33333333-3", "933333333", ""],
-            ["99999999-9", "955555555", ""],
-            ["44444444-4", "12", ""],
-        ], aplicar=True)
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        data = response.data
-        self.assertTrue(data["aplicado"])
-        self.assertEqual(data["total"], 5)
-        self.assertEqual(data["actualizados"], 2)  # 111 (sus dos derivaciones) y 222 (recados)
-        self.assertEqual(data["sin_cambios"], 1)
-        self.assertEqual(data["no_encontrados"], 1)
-        self.assertEqual(data["invalidos"], 1)
-
-        for p in (vacio, rederivado):
-            p.refresh_from_db()
-            self.assertEqual(p.telefono, "+56912345678")
-            self.assertEqual(p.telefono_recados, "+56223456789")
-        con_fono.refresh_from_db()
-        # No pisa el principal: el numero nuevo va a recados, que estaba vacio.
-        self.assertEqual(con_fono.telefono, "+56911111111")
-        self.assertEqual(con_fono.telefono_recados, "+56987654321")
-        mismo.refresh_from_db()
-        self.assertEqual(mismo.telefono, "+56933333333")
-        self.assertEqual(mismo.telefono_recados, "")
-        self.assertEqual(MovimientoPaciente.objects.count(), movimientos_antes)
-
-    def test_conflicto_si_ambos_campos_ocupados(self):
-        lleno = self.paciente("111111111", telefono="+56911111111", telefono_recados="+56922222222")
-        response = self.subir_telefonos([["11111111-1", "987654321", ""]], aplicar=True)
-        self.assertEqual(response.data["conflictos"], 1)
-        lleno.refresh_from_db()
-        self.assertEqual(lleno.telefono, "+56911111111")
-        self.assertEqual(lleno.telefono_recados, "+56922222222")
-
-    def test_archivo_sin_columnas_de_telefono(self):
-        response = self.subir_telefonos([["11111111-1", "x"]], aplicar=True, headers=("RUT", "NOMBRE"))
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertIn("teléfono", response.data["detail"])
-
-    def test_plantilla_lista_pacientes_activos_sin_telefono(self):
-        self.paciente("111111111")
-        self.paciente("111111111", diagnostico="Hombro")
-        self.paciente("222222222", telefono="+56911111111")
-        self.paciente("333333333", estado=Paciente.Estado.EGRESO_VOLUNTARIO)
-        response = self.client.get("/api/importar/telefonos/plantilla/")
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        ws = load_workbook(BytesIO(response.content)).active
-        self.assertEqual([c.value for c in ws[1]], ["RUT", "NOMBRE", "ESTADO", "TELEFONO", "TELEFONO RECADOS"])
-        ruts = [ws.cell(row=r, column=1).value for r in range(2, ws.max_row + 1)]
-        self.assertEqual(ruts, ["111111111"])
-
-    def test_medico_puede_previsualizar_telefonos(self):
-        medico = Usuario.objects.create_user(rut="66666666-6", password="x", nombre="Medico", rol=Usuario.Rol.MEDICO)
-        self.client.force_authenticate(medico)
-        response = self.subir_telefonos([["11111111-1", "912345678", ""]], aplicar=False)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-
-    def test_kine_no_puede_cargar_telefonos(self):
-        kine = Usuario.objects.create_user(rut="55555555-5", password="x", nombre="Kine", rol=Usuario.Rol.KINE)
-        self.client.force_authenticate(kine)
-        response = self.subir_telefonos([["11111111-1", "912345678", ""]], aplicar=True)
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class ReversionCargaTests(APITestCase):

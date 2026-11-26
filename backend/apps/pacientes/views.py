@@ -53,6 +53,7 @@ from .serializers import (
     ReagendarAtencionSerializer,
     RegistrarInasistenciaAgendaSerializer,
     RegistroAgendaPacienteSerializer,
+    JustificarInasistenciaSerializer,
     RegistrarInasistenciaSerializer,
     RegistrarLlamadoSerializer,
     DeshacerLlamadoSerializer,
@@ -67,6 +68,7 @@ from .services import (
     prioridad_normalizada,
     validar_transicion_estado,
 )
+from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
 from .utils import normalizar_rut
 
 logger = logging.getLogger(__name__)
@@ -339,7 +341,25 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
                     {"detail": "Solo un profesional encargado puede corregir estos datos: " + ", ".join(otros) + "."},
                     status=status.HTTP_403_FORBIDDEN,
                 )
+        # Asignar o cambiar el profesional responsable es solo del Administrador.
+        if request.user.rol != Usuario.Rol.ADMIN and "kine_asignado" in request.data:
+            actual = self.get_object().kine_asignado_id
+            nuevo = request.data.get("kine_asignado")
+            nuevo = int(nuevo) if str(nuevo).isdigit() else None
+            if nuevo != actual:
+                return Response(
+                    {"detail": "Solo el Administrador puede asignar o cambiar el profesional responsable."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
         return super().update(request, *args, **kwargs)
+
+    def perform_update(self, serializer):
+        sin_responsable = serializer.instance.kine_asignado_id is None
+        paciente = serializer.save()
+        # Asignarle responsable (Administrador) lo mueve a Llamados desde ese momento.
+        if sin_responsable and paciente.kine_asignado_id is not None:
+            paciente.fecha_en_llamados = timezone.now()
+            paciente.save(update_fields=["fecha_en_llamados"])
 
     def destroy(self, request, *args, **kwargs):
         if request.user.rol != Usuario.Rol.ADMIN:
@@ -491,9 +511,10 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             )
 
         paciente.kine_asignado = request.user
+        paciente.fecha_en_llamados = timezone.now()
 
         # Si se asigna desde un estado final, vuelve a PENDIENTE para retomar seguimiento.
-        campos = ["kine_asignado", "actualizado_en"]
+        campos = ["kine_asignado", "fecha_en_llamados", "actualizado_en"]
         if paciente.estado not in {
             Paciente.Estado.PENDIENTE,
             Paciente.Estado.RESCATE,
@@ -543,12 +564,22 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         # una bitacora de MovimientoPaciente junto al cambio de estado.
         paciente._movimiento_usuario = request.user
         paciente._movimiento_notas = notas
+        estado_anterior = paciente.estado
         paciente.estado = estado_nuevo
         paciente.fecha_cambio_estado = timezone.now()
         campos = ["estado", "fecha_cambio_estado", "actualizado_en"]
         if estado_nuevo == Paciente.Estado.INGRESADO and paciente.fecha_ingreso is None:
             paciente.fecha_ingreso = timezone.localdate()
             campos.append("fecha_ingreso")
+        # Si vuelve a la lista de espera con responsable, entra de nuevo a Llamados.
+        # Pendiente <-> Rescate sigue en la cola: conserva su fecha.
+        if (
+            estado_nuevo in ESTADOS_LISTA_ESPERA
+            and estado_anterior not in ESTADOS_LISTA_ESPERA
+            and paciente.kine_asignado_id is not None
+        ):
+            paciente.fecha_en_llamados = paciente.fecha_cambio_estado
+            campos.append("fecha_en_llamados")
         if estado_nuevo in ESTADOS_FINALES and paciente.fecha_egreso is None:
             paciente.fecha_egreso = timezone.localdate()
             campos.append("fecha_egreso")
@@ -598,18 +629,23 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         base = self.get_queryset().filter(kine_asignado__isnull=False)
         if request.user.rol == Usuario.Rol.KINE:
             base = base.filter(kine_asignado=request.user)
-        orden = base.annotate(orden_prioridad=ORDEN_PRIORIDAD).order_by("orden_prioridad", "fecha_derivacion")
+        # Una sola condición y una sola consulta: la cola es "por contactar" O "ingresado sin cita".
+        cola = base.filter(
+            Q(estado__in=ESTADOS_EN_COLA)
+            | Q(estado=Paciente.Estado.INGRESADO, proxima_atencion__isnull=True)
+        )
+        orden = list(
+            cola.annotate(orden_prioridad=ORDEN_PRIORIDAD).order_by("orden_prioridad", "fecha_derivacion")
+        )
+        # Reparte en Python el queryset ya evaluado (con sus prefetch), sin volver a tocar la BD.
+        por_contactar = [p for p in orden if p.estado in ESTADOS_EN_COLA]
+        por_citar = [p for p in orden if p.estado == Paciente.Estado.INGRESADO and p.proxima_atencion is None]
         contexto = self.get_serializer_context()
+        # Cada fila trae su riesgo de abandono (PacienteSerializer) para marcar y priorizar.
         return Response(
             {
-                "por_contactar": PacienteSerializer(
-                    orden.filter(estado__in=ESTADOS_EN_COLA), many=True, context=contexto
-                ).data,
-                "por_citar": PacienteSerializer(
-                    orden.filter(estado=Paciente.Estado.INGRESADO, proxima_atencion__isnull=True),
-                    many=True,
-                    context=contexto,
-                ).data,
+                "por_contactar": PacienteSerializer(por_contactar, many=True, context=contexto).data,
+                "por_citar": PacienteSerializer(por_citar, many=True, context=contexto).data,
             }
         )
 
@@ -732,6 +768,61 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
                 )
 
         return Response(PacienteSerializer(paciente, context=self.get_serializer_context()).data)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="justificar-inasistencia",
+        permission_classes=[PuedeCambiarEstado],
+    )
+    def justificar_inasistencia(self, request, pk=None):
+        """Marca una inasistencia ya registrada como justificada (o lo revierte).
+
+        Ajusta `n_inasistencias`, que cuenta solo las no justificadas y alimenta
+        la alerta de posible abandono.
+        """
+        paciente = self.get_object()
+        self.check_object_permissions(request, paciente)
+        serializer = JustificarInasistenciaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        inasistencia = InasistenciaPaciente.objects.filter(paciente=paciente, id=datos["inasistencia"]).first()
+        if inasistencia is None:
+            return Response({"detail": "Inasistencia no encontrada."}, status=status.HTTP_404_NOT_FOUND)
+
+        with transaction.atomic():
+            campos = ["actualizado_en"]
+            if inasistencia.justificada != datos["justificada"]:
+                inasistencia.justificada = datos["justificada"]
+                paciente.n_inasistencias = (
+                    max(0, paciente.n_inasistencias - 1) if inasistencia.justificada else paciente.n_inasistencias + 1
+                )
+                campos.append("n_inasistencias")
+            if "motivo" in datos:
+                inasistencia.motivo = datos["motivo"].strip()
+            inasistencia.save(update_fields=["justificada", "motivo"])
+
+            # El motivo resumido del paciente sigue a su inasistencia más reciente.
+            ultima = InasistenciaPaciente.objects.filter(paciente=paciente).order_by("-fecha", "-id").first()
+            if ultima and ultima.id == inasistencia.id:
+                paciente.motivo_ultima_inasistencia = inasistencia.motivo
+                campos.append("motivo_ultima_inasistencia")
+            paciente.save(update_fields=campos)
+
+            fecha = inasistencia.fecha.strftime("%d/%m/%Y")
+            nota = (
+                f"Inasistencia del {fecha} justificada" + (f": {inasistencia.motivo}" if inasistencia.motivo else ".")
+                if inasistencia.justificada
+                else f"Inasistencia del {fecha} vuelve a quedar sin justificar."
+            )
+            self._crear_movimiento_agenda(paciente, request.user, nota)
+
+        return Response(
+            {
+                "inasistencia": InasistenciaPacienteSerializer(inasistencia).data,
+                "paciente": PacienteSerializer(paciente, context=self.get_serializer_context()).data,
+            }
+        )
 
     @action(
         detail=True,
@@ -1287,22 +1378,11 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         por_paciente: dict[int, dict] = {}
         for ina in registros.order_by("-fecha", "-id"):
             p = ina.paciente
-            item = por_paciente.setdefault(p.id, {
-                "paciente_id": p.id,
-                "id_ccr": p.id_ccr,
-                "nombre": p.nombre,
-                "rut": p.rut,
-                "estado": p.estado,
-                "estado_label": p.get_estado_display(),
-                "kine_nombre": p.kine_asignado.nombre if p.kine_asignado else None,
-                "telefono": p.telefono,
-                "total": 0,
-                "no_justificadas": 0,
-                "justificadas": 0,
-                "ultima_fecha": ina.fecha.isoformat(),
-                "ultimo_motivo": ina.motivo,
-                "detalle": [],
-            })
+            item = por_paciente.get(p.id)
+            if item is None:
+                item = por_paciente[p.id] = self._item_inasistencias(p)
+                item["ultima_fecha"] = ina.fecha.isoformat()
+                item["ultimo_motivo"] = ina.motivo
             item["total"] += 1
             item["justificadas" if ina.justificada else "no_justificadas"] += 1
             item["detalle"].append({
@@ -1313,6 +1393,22 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
                 "usuario_nombre": ina.usuario.nombre if ina.usuario else None,
             })
 
+        # Riesgo de abandono (antes en su propia pantalla): cada paciente activo
+        # lleva su puntaje. Los INGRESADOS con riesgo alto entran aunque no tengan
+        # faltas; los de espera o rescate se trabajan en Llamados (cola-llamados).
+        hoy = timezone.localdate()
+        activos = Paciente.objects.filter(estado__in=ESTADOS_ACTIVOS).select_related("kine_asignado")
+        if request.user.rol == Usuario.Rol.KINE and not es_encargado(request.user):
+            activos = activos.filter(kine_asignado=request.user)
+        for p in activos:
+            score, nivel, factores = evaluar_riesgo(p, hoy)
+            item = por_paciente.get(p.id)
+            if item is None:
+                if nivel != "ALTO" or p.estado != Paciente.Estado.INGRESADO:
+                    continue
+                item = por_paciente[p.id] = self._item_inasistencias(p)
+            item.update(riesgo_score=score, riesgo_nivel=nivel, riesgo_factores=factores)
+
         items = sorted(
             por_paciente.values(),
             key=lambda i: (-i["no_justificadas"], -i["total"], i["nombre"]),
@@ -1321,9 +1417,37 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             "total_pacientes": len(items),
             "total_inasistencias": sum(i["total"] for i in items),
             "no_justificadas": sum(i["no_justificadas"] for i in items),
-            "en_riesgo": sum(1 for i in items if i["no_justificadas"] >= 2),
+            "en_riesgo": sum(1 for i in items if i["no_justificadas"] >= 2 or i["riesgo_nivel"] == "ALTO"),
             "items": items,
         })
+
+    @staticmethod
+    def _item_inasistencias(p):
+        """Fila del resumen de inasistencias de un paciente, aún sin faltas sumadas."""
+        return {
+            "paciente_id": p.id,
+            "id_ccr": p.id_ccr,
+            "nombre": p.nombre,
+            "rut": p.rut,
+            "estado": p.estado,
+            "estado_label": p.get_estado_display(),
+            "kine_nombre": p.kine_asignado.nombre if p.kine_asignado else None,
+            "telefono": p.telefono,
+            "telefono_recados": p.telefono_recados,
+            "proxima_atencion": p.proxima_atencion.isoformat() if p.proxima_atencion else None,
+            "diagnostico": p.diagnostico,
+            "n_inasistencias": p.n_inasistencias,
+            "total": 0,
+            "no_justificadas": 0,
+            "justificadas": 0,
+            "ultima_fecha": None,
+            "ultimo_motivo": "",
+            "detalle": [],
+            # Pacientes ya egresados no se evalúan: quedan sin riesgo.
+            "riesgo_score": None,
+            "riesgo_nivel": None,
+            "riesgo_factores": [],
+        }
 
     @action(detail=False, methods=["get"], url_path="riesgo-abandono")
     def riesgo_abandono(self, request):
@@ -1346,45 +1470,7 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         conteo = {"ALTO": 0, "MEDIO": 0, "BAJO": 0}
         evaluados = []
         for paciente in qs:
-            score = 0
-            factores = []
-
-            if paciente.n_inasistencias:
-                score += min(paciente.n_inasistencias, 5) * 14
-                factores.append(
-                    f"{paciente.n_inasistencias} inasistencia"
-                    f"{'s' if paciente.n_inasistencias != 1 else ''}"
-                )
-            if paciente.n_intentos_contacto:
-                score += min(paciente.n_intentos_contacto, 4) * 7
-                factores.append(
-                    f"{paciente.n_intentos_contacto} intento"
-                    f"{'s' if paciente.n_intentos_contacto != 1 else ''} de contacto"
-                )
-            if paciente.estado == Paciente.Estado.RESCATE:
-                score += 18
-                factores.append("En rescate")
-            if not (paciente.telefono or paciente.telefono_recados):
-                score += 14
-                factores.append("Sin teléfono")
-            if paciente.n_meses_espera and paciente.n_meses_espera > 1:
-                score += min(paciente.n_meses_espera, 6) * 3
-                factores.append(f"{paciente.n_meses_espera} meses en espera")
-            if paciente.fecha_derivacion:
-                dias_lista = (hoy - paciente.fecha_derivacion).days
-                if dias_lista > 0:
-                    # Antiguedad continua: a mas tiempo esperando, mas riesgo.
-                    score += min(dias_lista // 12, 40)
-                    if dias_lista >= 90:
-                        factores.append(f"{dias_lista} días en lista")
-
-            score = min(score, 100)
-            if score >= 50:
-                nivel = "ALTO"
-            elif score >= 28:
-                nivel = "MEDIO"
-            else:
-                nivel = "BAJO"
+            score, nivel, factores = evaluar_riesgo(paciente, hoy)
             conteo[nivel] += 1
             evaluados.append((score, nivel, factores, paciente))
 

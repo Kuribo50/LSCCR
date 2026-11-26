@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.utils import timezone
 from rest_framework import serializers
 
 from .models import (
@@ -19,6 +20,7 @@ from apps.usuarios.models import Usuario
 
 from .llamados import intentos_en_estado, umbral_intentos
 from .permissions import puede_editar_observacion
+from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
 from .services import ESTADOS_REQUIEREN_NOTA
 
 
@@ -112,6 +114,10 @@ class PacienteSerializer(serializers.ModelSerializer):
     ultima_inasistencia = serializers.SerializerMethodField()
     intentos_estado = serializers.SerializerMethodField()
     intentos_umbral = serializers.SerializerMethodField()
+    # Riesgo de abandono como categoría (ALTO/MEDIO/BAJO) y sus factores; null si
+    # el paciente ya no está activo (egresado, abandono…).
+    riesgo_nivel = serializers.SerializerMethodField()
+    riesgo_factores = serializers.SerializerMethodField()
 
     class Meta:
         model = Paciente
@@ -138,6 +144,7 @@ class PacienteSerializer(serializers.ModelSerializer):
             "responsable_nombre",
             "estado",
             "fecha_cambio_estado",
+            "fecha_en_llamados",
             "n_intentos_contacto",
             "n_inasistencias",
             "fecha_ultima_inasistencia",
@@ -162,6 +169,8 @@ class PacienteSerializer(serializers.ModelSerializer):
             "proximo_llamado",
             "intentos_estado",
             "intentos_umbral",
+            "riesgo_nivel",
+            "riesgo_factores",
             "fecha_egreso",
         )
         read_only_fields = (
@@ -172,6 +181,7 @@ class PacienteSerializer(serializers.ModelSerializer):
             "responsable_asignado",
             "responsable_nombre",
             "fecha_cambio_estado",
+            "fecha_en_llamados",
             "n_intentos_contacto",
             "n_inasistencias",
             "fecha_ultima_inasistencia",
@@ -184,11 +194,29 @@ class PacienteSerializer(serializers.ModelSerializer):
             "proximo_llamado",
             "intentos_estado",
             "intentos_umbral",
+            "riesgo_nivel",
+            "riesgo_factores",
         )
 
     def get_intentos_estado(self, obj: Paciente) -> int:
         """Llamados sin respuesta en el estado actual (usa los llamados ya precargados)."""
         return intentos_en_estado(obj)
+
+    def _riesgo(self, obj: Paciente):
+        # Se calcula una vez por paciente aunque lo pidan dos campos.
+        if not hasattr(obj, "_riesgo_cache"):
+            obj._riesgo_cache = (
+                evaluar_riesgo(obj, timezone.localdate()) if obj.estado in ESTADOS_ACTIVOS else None
+            )
+        return obj._riesgo_cache
+
+    def get_riesgo_nivel(self, obj: Paciente) -> str | None:
+        riesgo = self._riesgo(obj)
+        return riesgo[1] if riesgo else None
+
+    def get_riesgo_factores(self, obj: Paciente) -> list[str]:
+        riesgo = self._riesgo(obj)
+        return riesgo[2] if riesgo else []
 
     def get_intentos_umbral(self, obj: Paciente) -> int | None:
         """Intentos sin respuesta que cambian el estado (None si no aplica)."""
@@ -307,6 +335,14 @@ class RegistrarLlamadoSerializer(serializers.Serializer):
 
 class DeshacerLlamadoSerializer(serializers.Serializer):
     llamado_id = serializers.IntegerField()
+
+
+class JustificarInasistenciaSerializer(serializers.Serializer):
+    """Cambia la justificación de una inasistencia ya registrada del paciente."""
+
+    inasistencia = serializers.IntegerField()
+    justificada = serializers.BooleanField()
+    motivo = serializers.CharField(required=False, allow_blank=True)
 
 
 class RegistrarInasistenciaSerializer(serializers.Serializer):

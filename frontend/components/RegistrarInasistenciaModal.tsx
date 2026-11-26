@@ -6,6 +6,8 @@ import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/errors";
 import { useToast } from "@/lib/toast-context";
 import CampoFecha, { fechaHoyKey } from "./CampoFecha";
+import { formatearRut } from "@/lib/rut";
+import { nombreLegible } from "@/lib/utils";
 import type { InasistenciaPaciente, Paciente } from "@/lib/types";
 
 interface RegistrarInasistenciaResponse {
@@ -76,18 +78,11 @@ export default function RegistrarInasistenciaModal({
         className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between border-b border-slate-200 px-5 py-4">
-          <div>
-            <p className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wide text-blue-700">
-              <FiCalendar size={14} />
-              Ficha operativa
-            </p>
-            <h2 className="mt-1 text-lg font-black text-slate-900">
-              Registrar inasistencia
-            </h2>
-            <p className="mt-1 text-xs font-semibold text-slate-500">
-              {paciente.nombre} · {paciente.id_ccr}
-            </p>
+        <div className="flex items-start justify-between gap-4 border-b border-blue-100 bg-gradient-to-br from-[#f4f8ff] via-white to-blue-50 px-5 py-4">
+          <div className="min-w-0">
+            <p className="text-[11px] font-black uppercase tracking-[0.14em] text-blue-500">Registrar inasistencia</p>
+            <h2 className="mt-1 truncate text-lg font-extrabold text-slate-950">{nombreLegible(paciente.nombre)}</h2>
+            <p className="mt-1 text-[12px] font-medium tabular-nums text-slate-500">{formatearRut(paciente.rut)}</p>
           </div>
           <button
             type="button"

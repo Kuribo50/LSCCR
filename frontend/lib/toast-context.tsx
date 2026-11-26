@@ -8,6 +8,7 @@ import {
   type ReactElement,
   type ReactNode,
 } from "react";
+import Link from "next/link";
 import hotToast, { ToastBar, Toaster } from "react-hot-toast";
 import { FiAlertTriangle, FiInfo } from "react-icons/fi";
 
@@ -23,6 +24,8 @@ type ToastType = "success" | "error" | "warning" | "info";
 interface ToastOptions {
   title?: string;
   duration?: number;
+  /** Enlace dentro del aviso, p. ej. "Ver en Lista de egresados". */
+  accion?: { label: string; href: string };
 }
 
 type ToastInput = string;
@@ -49,12 +52,24 @@ export function useToast() {
   return ctx;
 }
 
-function contenido(message: string, title?: string): string | ReactElement {
-  if (!title) return message;
+function contenido(
+  message: string,
+  title?: string,
+  accion?: { label: string; href: string },
+): string | ReactElement {
+  if (!title && !accion) return message;
   return (
     <span>
-      <strong className="block font-semibold">{title}</strong>
+      {title && <strong className="block font-semibold">{title}</strong>}
       {message}
+      {accion && (
+        <Link
+          href={accion.href}
+          className="mt-1 block text-[12px] font-bold underline underline-offset-2 hover:opacity-80"
+        >
+          {accion.label} →
+        </Link>
+      )}
     </span>
   );
 }
@@ -64,7 +79,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     (type: ToastType, message: ToastInput, options: ToastOptions = {}) => {
       const duration =
         options.duration === 0 ? Infinity : (options.duration ?? 5000);
-      const texto = contenido(message, options.title);
+      const texto = contenido(message, options.title, options.accion);
       if (type === "success") hotToast.success(texto, { duration });
       else if (type === "error") hotToast.error(texto, { duration });
       else if (type === "warning")

@@ -402,6 +402,31 @@ class PacienteWorkflowTests(APITestCase):
         self.assertEqual({p["id"] for p in response.data["por_contactar"]}, {pendiente.id, rescate.id})
         self.assertEqual({p["id"] for p in response.data["por_citar"]}, {por_citar.id})
 
+    def test_cola_llamados_trae_el_riesgo_de_abandono(self):
+        # En rescate + sin teléfono + 500 días en lista = riesgo alto.
+        rescate = self.crear_paciente(
+            estado=Paciente.Estado.RESCATE, telefono="", telefono_recados="",
+            fecha_derivacion=timezone.localdate() - timedelta(days=500),
+        )
+        response = self.client.get("/api/pacientes/cola-llamados/")
+        fila = next(p for p in response.data["por_contactar"] if p["id"] == rescate.id)
+        self.assertEqual(fila["riesgo_nivel"], "ALTO")
+        self.assertIn("En rescate", fila["riesgo_factores"])
+
+    def test_listado_de_pacientes_trae_la_categoria_de_riesgo(self):
+        rescate = self.crear_paciente(
+            estado=Paciente.Estado.RESCATE, telefono="", telefono_recados="",
+            fecha_derivacion=timezone.localdate() - timedelta(days=500),
+        )
+        egresado = self.crear_paciente(estado=Paciente.Estado.ALTA_MEDICA)
+        datos = self.client.get("/api/pacientes/?estado=RESCATE").data
+        filas = {p["id"]: p for p in (datos["results"] if isinstance(datos, dict) else datos)}
+        self.assertEqual(filas[rescate.id]["riesgo_nivel"], "ALTO")
+        self.assertIn("Sin teléfono", filas[rescate.id]["riesgo_factores"])
+        detalle = self.client.get(f"/api/pacientes/{egresado.id}/").data
+        self.assertIsNone(detalle["riesgo_nivel"])
+        self.assertEqual(detalle["riesgo_factores"], [])
+
     def test_cambiar_estado_bloquea_abandono_antes_de_ingreso(self):
         for estado_actual in [Paciente.Estado.PENDIENTE, Paciente.Estado.RESCATE]:
             paciente = self.crear_paciente(estado=estado_actual, rut=f"1234567{estado_actual[0]}-5")
@@ -1422,11 +1447,34 @@ class ProfesionalEncargadoTests(APITestCase):
         self.assertEqual(self.paciente.telefono, "+56912345678")
         self.assertEqual(self.paciente.diagnostico, "Lumbago")
 
-    def test_encargado_corrige_datos_y_responsable(self):
-        respuesta = self.patch(self.encargado, {"diagnostico": "Hombro doloroso", "kine_asignado": self.encargado.id})
+    def test_encargado_corrige_datos_pero_no_asigna_responsable(self):
+        respuesta = self.patch(self.encargado, {"diagnostico": "Hombro doloroso"})
         self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
         self.paciente.refresh_from_db()
         self.assertEqual(self.paciente.diagnostico, "Hombro doloroso")
+
+        respuesta = self.patch(self.encargado, {"kine_asignado": self.encargado.id})
+        self.assertEqual(respuesta.status_code, status.HTTP_403_FORBIDDEN)
+        self.paciente.refresh_from_db()
+        self.assertEqual(self.paciente.kine_asignado, self.profesional)
+
+    def test_tomar_paciente_registra_cuando_entra_a_llamados(self):
+        libre = Paciente.objects.create(
+            rut="900000012", nombre="Sin responsable", edad=50, diagnostico="Lumbago",
+            categoria=Paciente.Categoria.LUMBAGOS, prioridad=Paciente.Prioridad.ALTA,
+            fecha_derivacion=timezone.localdate(),
+        )
+        self.assertIsNone(libre.fecha_en_llamados)
+        self.client.force_authenticate(self.profesional)
+        respuesta = self.client.post(f"/api/pacientes/{libre.id}/asignar/")
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        libre.refresh_from_db()
+        self.assertIsNotNone(libre.fecha_en_llamados)
+
+    def test_admin_asigna_responsable(self):
+        respuesta = self.patch(self.admin, {"kine_asignado": self.encargado.id})
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.paciente.refresh_from_db()
         self.assertEqual(self.paciente.kine_asignado, self.encargado)
 
     def test_revision_de_carga_solo_admin_y_encargado(self):
@@ -1461,16 +1509,6 @@ class ProfesionalEncargadoTests(APITestCase):
         # Resetear la población sigue siendo solo del Administrador.
         self.client.force_authenticate(self.encargado)
         self.assertEqual(self.client.delete("/api/importar/reset/").status_code, status.HTTP_403_FORBIDDEN)
-
-    def test_completar_telefonos_medico_y_encargado(self):
-        for usuario, esperado in [
-            (self.encargado, status.HTTP_200_OK),
-            (self.medico, status.HTTP_200_OK),
-            (self.profesional, status.HTTP_403_FORBIDDEN),
-        ]:
-            with self.subTest(usuario=usuario.nombre):
-                self.client.force_authenticate(usuario)
-                self.assertEqual(self.client.get("/api/importar/telefonos/plantilla/").status_code, esperado)
 
     def test_lista_de_profesionales_para_asignar(self):
         self.client.force_authenticate(self.encargado)
@@ -1547,6 +1585,103 @@ class InasistenciasResumenTests(APITestCase):
 
     def test_medico_no_tiene_acceso(self):
         self.assertEqual(self.get(self.medico).status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_incluye_ingresados_con_riesgo_alto_aunque_no_tengan_inasistencias(self):
+        def con_riesgo_alto(rut, nombre, estado):
+            # Sin teléfono + 4 intentos de contacto + 500 días en lista = riesgo alto.
+            return Paciente.objects.create(
+                rut=rut, nombre=nombre, edad=50, diagnostico="Lumbago", categoria=Paciente.Categoria.LUMBAGOS,
+                prioridad=Paciente.Prioridad.ALTA, fecha_derivacion=timezone.localdate() - timedelta(days=500),
+                kine_asignado=self.kine, estado=estado, telefono="", telefono_recados="", n_intentos_contacto=4,
+            )
+
+        con_riesgo_alto("900000024", "DIEGO", Paciente.Estado.INGRESADO)
+        # Los de espera o rescate con riesgo se trabajan en Llamados, no aquí.
+        con_riesgo_alto("900000025", "CARLA", Paciente.Estado.RESCATE)
+        items = {i["nombre"]: i for i in self.get(self.encargado).data["items"]}
+        diego = items["DIEGO"]
+        self.assertEqual((diego["total"], diego["detalle"]), (0, []))
+        self.assertEqual(diego["riesgo_nivel"], "ALTO")
+        self.assertIn("Sin teléfono", diego["riesgo_factores"])
+        self.assertNotIn("CARLA", items)
+        # Los que tienen inasistencias también traen su riesgo.
+        self.assertIn(items["ANA"]["riesgo_nivel"], ("ALTO", "MEDIO", "BAJO"))
+        # SIN FALTAS (riesgo bajo y sin inasistencias) no aparece.
+        self.assertNotIn("SIN FALTAS", items)
+        # El profesional ve el riesgo solo de su cartera.
+        self.assertNotIn("DIEGO", [i["nombre"] for i in self.get(self.otro).data["items"]])
+
+    def test_incluye_datos_de_contacto_y_cita(self):
+        self.ana.telefono_recados = "+56911112222"
+        self.ana.save(update_fields=["telefono_recados"])
+        ana = self.get(self.encargado).data["items"][0]
+        self.assertEqual(ana["telefono_recados"], "+56911112222")
+        self.assertIn("proxima_atencion", ana)
+
+
+class JustificarInasistenciaTests(APITestCase):
+    """Justificar (o quitar la justificación) de una inasistencia ya registrada."""
+
+    def setUp(self):
+        crear = Usuario.objects.create_user
+        self.kine = crear(rut="65555555-5", password="x", nombre="Kine Uno", rol=Usuario.Rol.KINE)
+        self.otro = crear(rut="66666666-6", password="x", nombre="Kine Dos", rol=Usuario.Rol.KINE)
+        self.paciente = Paciente.objects.create(
+            rut="900000041", nombre="ANA", edad=50, diagnostico="Lumbago", categoria=Paciente.Categoria.LUMBAGOS,
+            prioridad=Paciente.Prioridad.ALTA, fecha_derivacion=timezone.localdate(),
+            kine_asignado=self.kine, estado=Paciente.Estado.INGRESADO, n_inasistencias=2,
+        )
+        hoy = timezone.localdate()
+        self.reciente = InasistenciaPaciente.objects.create(paciente=self.paciente, fecha=hoy - timedelta(days=1))
+        self.antigua = InasistenciaPaciente.objects.create(paciente=self.paciente, fecha=hoy - timedelta(days=9))
+        self.url = f"/api/pacientes/{self.paciente.id}/justificar-inasistencia/"
+
+    def post(self, usuario, **datos):
+        self.client.force_authenticate(usuario)
+        return self.client.post(self.url, datos, format="json")
+
+    def test_justificar_baja_el_contador_y_guarda_el_motivo(self):
+        r = self.post(self.kine, inasistencia=self.reciente.id, justificada=True, motivo="Enfermedad")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.reciente.refresh_from_db()
+        self.paciente.refresh_from_db()
+        self.assertTrue(self.reciente.justificada)
+        self.assertEqual(self.reciente.motivo, "Enfermedad")
+        self.assertEqual(self.paciente.n_inasistencias, 1)
+        # Es la más reciente: también actualiza el motivo resumido del paciente.
+        self.assertEqual(self.paciente.motivo_ultima_inasistencia, "Enfermedad")
+        self.assertTrue(MovimientoPaciente.objects.filter(paciente=self.paciente).exists())
+
+    def test_quitar_justificacion_vuelve_a_sumar(self):
+        self.post(self.kine, inasistencia=self.antigua.id, justificada=True, motivo="Trabajo")
+        r = self.post(self.kine, inasistencia=self.antigua.id, justificada=False)
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.paciente.refresh_from_db()
+        self.assertEqual(self.paciente.n_inasistencias, 2)
+        # Solo cambia la más reciente en el resumen del paciente.
+        self.assertEqual(self.paciente.motivo_ultima_inasistencia, "")
+
+    def test_repetir_el_mismo_estado_no_cambia_el_contador(self):
+        self.post(self.kine, inasistencia=self.reciente.id, justificada=True)
+        self.post(self.kine, inasistencia=self.reciente.id, justificada=True)
+        self.paciente.refresh_from_db()
+        self.assertEqual(self.paciente.n_inasistencias, 1)
+
+    def test_inasistencia_de_otro_paciente_no_se_encuentra(self):
+        ajeno = Paciente.objects.create(
+            rut="900000042", nombre="BETO", edad=50, diagnostico="Lumbago", categoria=Paciente.Categoria.LUMBAGOS,
+            prioridad=Paciente.Prioridad.ALTA, fecha_derivacion=timezone.localdate(), kine_asignado=self.kine,
+            estado=Paciente.Estado.INGRESADO,
+        )
+        otra = InasistenciaPaciente.objects.create(paciente=ajeno, fecha=timezone.localdate())
+        r = self.post(self.kine, inasistencia=otra.id, justificada=True)
+        self.assertEqual(r.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_medico_no_puede_justificar(self):
+        # Misma regla que registrar inasistencias: KINE y ADMIN sí, MEDICO no.
+        medico = Usuario.objects.create_user(rut="67777777-7", password="x", nombre="Medico", rol=Usuario.Rol.MEDICO)
+        r = self.post(medico, inasistencia=self.reciente.id, justificada=True)
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
 
 
 class ObservacionesPacienteTests(APITestCase):

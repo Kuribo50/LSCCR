@@ -70,6 +70,8 @@ class Paciente(models.Model):
         max_length=30, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True
     )
     fecha_cambio_estado = models.DateTimeField(null=True, blank=True)
+    # Cuando el paciente entró a la cola de Llamados (al tomarlo o asignarlo, o al volver a la lista).
+    fecha_en_llamados = models.DateTimeField(null=True, blank=True)
     n_intentos_contacto = models.PositiveIntegerField(default=0)
     n_inasistencias = models.PositiveIntegerField(default=0)
     fecha_ultima_inasistencia = models.DateField(null=True, blank=True)

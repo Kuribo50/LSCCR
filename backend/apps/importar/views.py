@@ -31,11 +31,11 @@ from apps.pacientes.services import (
 )
 from apps.pacientes.telefonos import FilaTelefono, completar_telefonos, normalizar_telefono
 from apps.usuarios.models import Usuario
-from apps.usuarios.permissions import IsAdminMedicoOrEncargado, IsAdminOrEncargado, IsAdminOrMedicoRole, IsAdminRole
+from apps.usuarios.permissions import IsAdminOrEncargado, IsAdminOrMedicoRole, IsAdminRole
 
 from .models import HistoricoPaciente, ImportacionMensual
 from .parser import normalizar_texto, parsear_derivaciones, parsear_fecha, previsualizar_derivaciones
-from .serializers import ImportacionDerivacionesSerializer, ImportacionTelefonosSerializer
+from .serializers import ImportacionDerivacionesSerializer
 from .revision import (
     CAMPOS_ESPERA,
     CAMPOS_REINGRESO,
@@ -52,7 +52,6 @@ from .revision import (
     restaurar_paciente,
 )
 from .reversion import MINUTOS_REVERSION, cortes_del_lote, estado_reversion, revertible_hasta, revertir_carga
-from .telefonos import leer_excel_telefonos
 
 
 MESES_SHEET = {
@@ -2333,82 +2332,6 @@ class CargasRevertiblesView(APIView):
             })
         items.sort(key=lambda item: item["fecha_subida"], reverse=True)
         return Response({"ahora": ahora.isoformat(), "items": items})
-
-
-class CompletarTelefonosView(APIView):
-    """Completa teléfonos vacíos desde un Excel de RUT + teléfono.
-
-    Sin `aplicar` solo previsualiza. Nunca pisa un teléfono existente.
-    """
-
-    parser_classes = [MultiPartParser]
-    permission_classes = [IsAdminMedicoOrEncargado]
-
-    def post(self, request):
-        serializer = ImportacionTelefonosSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        try:
-            filas = leer_excel_telefonos(serializer.validated_data["archivo"])
-        except ValueError as exc:
-            return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-        aplicar = serializer.validated_data["aplicar"]
-        resumen = completar_telefonos(filas, aplicar=aplicar)
-        return Response({**resumen.as_dict(), "aplicado": aplicar}, status=status.HTTP_200_OK)
-
-
-class PlantillaTelefonosView(APIView):
-    """Excel con los pacientes activos sin teléfono, listo para completar."""
-
-    permission_classes = [IsAdminMedicoOrEncargado]
-
-    def get(self, request):
-        pacientes = (
-            Paciente.objects.filter(
-                estado__in=[Paciente.Estado.PENDIENTE, Paciente.Estado.RESCATE, Paciente.Estado.INGRESADO],
-                telefono="",
-                telefono_recados="",
-            )
-            .order_by("nombre")
-            .values_list("rut", "nombre", "estado")
-        )
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "TELEFONOS"
-        headers = ["RUT", "NOMBRE", "ESTADO", "TELEFONO", "TELEFONO RECADOS"]
-        fill_header = PatternFill("solid", fgColor="1B5E3B")
-        font_header = Font(bold=True, color="FFFFFF", size=10)
-        for col, valor in enumerate(headers, start=1):
-            c = ws.cell(row=1, column=col, value=valor)
-            c.fill = fill_header
-            c.font = font_header
-            c.alignment = Alignment(horizontal="center", vertical="center")
-
-        vistos = set()
-        fila = 2
-        for rut, nombre, estado in pacientes:
-            if rut in vistos:
-                continue
-            vistos.add(rut)
-            ws.cell(row=fila, column=1, value=rut).number_format = "@"
-            ws.cell(row=fila, column=2, value=nombre)
-            ws.cell(row=fila, column=3, value=estado)
-            # Texto: evita que Excel convierta el número y le quite el +56.
-            ws.cell(row=fila, column=4).number_format = "@"
-            ws.cell(row=fila, column=5).number_format = "@"
-            fila += 1
-
-        for letra, ancho in zip("ABCDE", (14, 40, 14, 18, 20)):
-            ws.column_dimensions[letra].width = ancho
-        ws.freeze_panes = "A2"
-
-        output = BytesIO()
-        wb.save(output)
-        response = HttpResponse(
-            output.getvalue(),
-            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        )
-        response["Content-Disposition"] = 'attachment; filename="Completar_Telefonos_CCR.xlsx"'
-        return response
 
 
 class ResetPoblacionView(APIView):

@@ -6,12 +6,10 @@ import { useRouter } from "next/navigation";
 import {
   FiEdit2,
   FiKey,
-  FiLink,
   FiPlus,
-  FiRefreshCw,
   FiSearch,
   FiTrash2,
-  FiX,
+  FiX
 } from "react-icons/fi";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -24,7 +22,7 @@ import { ROL_LABELS } from "@/lib/types";
 import { TableSkeleton } from "@/components/Skeleton";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import FiltroPildoras from "@/components/FiltroPildoras";
-import MenuAcciones from "@/components/MenuAcciones";
+import BotonActualizar from "@/components/BotonActualizar";
 import { normalizeRut, normalizeSearchText } from "@/lib/utils";
 
 const ROL_BADGE_CLASSES: Record<Rol, string> = {
@@ -216,26 +214,7 @@ export default function UsuariosPage() {
               <FiPlus size={13} aria-hidden="true" />
               Nuevo usuario
             </button>
-            <MenuAcciones
-              acciones={[
-                {
-                  label: "Actualizar",
-                  detalle: "Vuelve a cargar los usuarios",
-                  tono: "azul",
-                  icon: <FiRefreshCw size={13} aria-hidden="true" />,
-                  onClick: () => void actualizarUsuarios(),
-                },
-                {
-                  label: "Copiar enlace",
-                  detalle: "De esta vista",
-                  tono: "gris",
-                  icon: <FiLink size={13} aria-hidden="true" />,
-                  onClick: () => {
-                    void navigator.clipboard?.writeText(window.location.href).then(() => toast.info("Enlace copiado."));
-                  },
-                },
-              ]}
-            />
+            <BotonActualizar titulo="Actualizar usuarios" onClick={actualizarUsuarios} />
           </div>
         </div>
 

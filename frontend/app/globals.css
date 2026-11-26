@@ -339,6 +339,11 @@ h1, h2, h3, h4, h5, h6 {
 .ccr-edit-patient-modal input, .ccr-edit-patient-modal select, .ccr-edit-patient-modal textarea { background: var(--bg-input) !important; border-color: var(--border-input) !important; color: var(--text-primary) !important; }
 .ccr-edit-patient-modal input:focus, .ccr-edit-patient-modal select:focus, .ccr-edit-patient-modal textarea:focus { border-color: var(--brand) !important; box-shadow: 0 0 0 3px var(--brand-focus-ring) !important; }
 
+/* Input dentro de una caja con la etiqueta adentro: la caja ya tiene borde y anillo de foco. */
+.ccr-edit-patient-modal .ccr-input-plano,
+.ccr-edit-patient-modal .ccr-input-plano:focus,
+.dark .ccr-edit-patient-modal .ccr-input-plano { background: transparent !important; border: 0 !important; box-shadow: none !important; outline: none !important; }
+
 .dark .ccr-edit-patient-modal { background: var(--bg-modal) !important; border-color: #2a2a2a !important; }
 .dark .ccr-edit-patient-modal h2, .dark .ccr-edit-patient-modal .text-gray-800, .dark .ccr-edit-patient-modal .text-gray-700 { color: var(--text-inverse) !important; }
 .dark .ccr-edit-patient-modal p, .dark .ccr-edit-patient-modal label, .dark .ccr-edit-patient-modal .text-gray-500 { color: var(--text-muted) !important; }

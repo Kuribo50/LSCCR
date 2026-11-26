@@ -5,6 +5,7 @@ import { useCargaAlMontar } from "@/lib/useCargaAlMontar";
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Modal, ModalOverlay, Dialog } from "react-aria-components";
+import { MotionConfig, motion, type Variants } from "framer-motion";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { useAPI, unwrapResults } from "@/lib/swr";
@@ -20,7 +21,7 @@ import type {
   Paciente,
   Usuario,
 } from "@/lib/types";
-import { CATEGORIA_LABELS, ESTADO_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
+import { CATEGORIA_LABELS, ESTADO_LABELS } from "@/lib/types";
 import { formatearRut } from "@/lib/rut";
 import {
   calcularDiasDesde,
@@ -29,7 +30,6 @@ import {
 } from "@/lib/utils";
 import { useToast } from "@/lib/toast-context";
 import {
-  FiActivity,
   FiCalendar,
   FiChevronRight,
   FiAlertTriangle,
@@ -37,19 +37,17 @@ import {
   FiCopy,
   FiEdit2,
   FiExternalLink,
-  FiFileText,
   FiGitCommit,
   FiList,
   FiPhone,
-  FiPhoneCall,
+  FiLogOut,
   FiRefreshCw,
-  FiUser,
   FiTrash2,
   FiUserPlus,
   FiX,
 } from "react-icons/fi";
-import { FaWhatsapp } from "react-icons/fa";
 import dynamic from "next/dynamic";
+import BotonCopiar, { copiarTexto } from "./BotonCopiar";
 import BadgeEstado from "./BadgeEstado";
 import BadgePrioridad from "./BadgePrioridad";
 import TimelinePaciente from "./TimelinePaciente";
@@ -58,6 +56,19 @@ import FondoPestana from "./FondoPestana";
 import { puedeCorregirDatos } from "@/lib/roles";
 import { AlertaPanel } from "./AlertaChip";
 import ObservacionesPaciente from "./ObservacionesPaciente";
+
+const MotionOverlay = motion.create(ModalOverlay);
+const MotionDialog = motion.create(Dialog);
+
+// Entrada escalonada del contenido; MotionConfig respeta "reducir movimiento".
+const contenedorEntrada: Variants = {
+  hidden: {},
+  visible: { transition: { staggerChildren: 0.06, delayChildren: 0.12 } },
+};
+const itemEntrada: Variants = {
+  hidden: { opacity: 0, y: 10 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.24, ease: "easeOut" } },
+};
 
 // Sub-modals rendered only when the user clicks an action — lazy-loaded.
 const CambiarEstadoModal = dynamic(() => import("./CambiarEstadoModal"), {
@@ -87,47 +98,78 @@ interface Props {
   onEliminar?: () => void;
 }
 
-function Field({ label, value, full = false }: { label: string; value: ReactNode; full?: boolean }) {
+function Dato({ label, value, full = false, destacado = false }: { label: string; value: ReactNode; full?: boolean; destacado?: boolean }) {
   const vacio = value === null || value === undefined || value === "";
-  const displayValue = vacio ? <span className="font-medium text-slate-500 dark:text-ink-black-400">Sin dato</span> : value;
-  if (full) {
-    return (
-      <div className="border-b border-slate-100 py-2.5 last:border-b-0 dark:border-ink-black-700">
-        <dt className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{label}</dt>
-        <dd className="mt-1 break-words text-[13px] font-semibold leading-snug text-slate-900 dark:text-ink-black-50">{displayValue}</dd>
+  return (
+    <div className={`min-w-0 ${full ? "sm:col-span-2 xl:col-span-3" : ""}`}>
+      <dt className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{label}</dt>
+      <dd
+        className={`mt-0.5 break-words leading-snug ${
+          destacado ? "text-[15px] font-extrabold" : "text-[13px] font-semibold"
+        } ${vacio ? "text-slate-400 dark:text-ink-black-400" : "text-slate-900 dark:text-ink-black-50"}`}
+      >
+        {vacio ? "Sin dato" : value}
+      </dd>
+    </div>
+  );
+}
+
+type TonoKpi = "neutro" | "verde" | "ambar" | "rojo" | "azul";
+
+const KPI_TONO: Record<TonoKpi, { chip: string; valor: string; barra: string }> = {
+  neutro: { chip: "bg-slate-100 text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300", valor: "text-slate-900 dark:text-ink-black-50", barra: "bg-slate-300" },
+  azul: { chip: "bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-300", valor: "text-slate-900 dark:text-ink-black-50", barra: "bg-blue-500" },
+  verde: { chip: "bg-green-50 text-green-700 dark:bg-green-500/15 dark:text-green-300", valor: "text-slate-900 dark:text-ink-black-50", barra: "bg-green-500" },
+  ambar: { chip: "bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300", valor: "text-amber-700 dark:text-amber-300", barra: "bg-amber-400" },
+  rojo: { chip: "bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-300", valor: "text-red-600 dark:text-red-300", barra: "bg-red-500" },
+};
+
+function Indicador({
+  icon,
+  label,
+  value,
+  unidad,
+  detalle,
+  tono = "neutro",
+  progreso,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: ReactNode;
+  unidad?: string;
+  detalle?: string;
+  tono?: TonoKpi;
+  /** 0 a 1: barra fina bajo el valor. */
+  progreso?: number;
+}) {
+  const c = KPI_TONO[tono];
+  return (
+    <motion.div
+      variants={itemEntrada}
+      className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] dark:border-ink-black-600 dark:bg-ink-black-800"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{label}</p>
+        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${c.chip}`} aria-hidden="true">
+          {icon}
+        </span>
       </div>
-    );
-  }
-  return (
-    <div className="flex items-start justify-between gap-4 border-b border-slate-100 py-2.5 last:border-b-0 dark:border-ink-black-700">
-      <dt className="shrink-0 text-[12px] font-medium text-slate-500 dark:text-ink-black-300">{label}</dt>
-      <dd className="min-w-0 break-words text-right text-[13px] font-semibold text-slate-900 dark:text-ink-black-50">{displayValue}</dd>
-    </div>
-  );
-}
-
-function Indicador({ label, value, detalle, alerta = false }: { label: string; value: ReactNode; detalle?: string; alerta?: boolean }) {
-  return (
-    <div className="min-w-0 px-5 py-3">
-      <p className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{label}</p>
-      <p className={`mt-0.5 truncate text-lg font-extrabold tabular-nums ${alerta ? "text-red-600 dark:text-red-300" : "text-slate-900 dark:text-ink-black-50"}`}>{value}</p>
-      {detalle && <p className="truncate text-[11px] font-medium text-slate-500 dark:text-ink-black-400">{detalle}</p>}
-    </div>
-  );
-}
-
-function Section({ icon, title, children, accion }: { icon: ReactNode; title: string; children: ReactNode; accion?: ReactNode }) {
-  return (
-    <section className="rounded-xl border border-slate-200 bg-white dark:border-ink-black-600 dark:bg-ink-black-800">
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-ink-black-700">
-        <div className="flex items-center gap-2">
-          <span className="text-blue-600 dark:text-blue-300" aria-hidden="true">{icon}</span>
-          <h3 className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{title}</h3>
+      <p className={`mt-1.5 flex items-baseline gap-1 truncate text-2xl font-extrabold leading-none tabular-nums ${c.valor}`}>
+        {value}
+        {unidad && <span className="text-xs font-bold text-slate-400 dark:text-ink-black-400">{unidad}</span>}
+      </p>
+      {progreso !== undefined && (
+        <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-ink-black-700" aria-hidden="true">
+          <motion.div
+            className={`h-full rounded-full ${c.barra}`}
+            initial={{ width: 0 }}
+            animate={{ width: `${Math.round(Math.min(Math.max(progreso, 0), 1) * 100)}%` }}
+            transition={{ duration: 0.8, delay: 0.25, ease: "easeOut" }}
+          />
         </div>
-        {accion}
-      </div>
-      <dl className="px-4 py-1">{children}</dl>
-    </section>
+      )}
+      {detalle && <p className="mt-1.5 truncate text-[11px] font-medium text-slate-500 dark:text-ink-black-400">{detalle}</p>}
+    </motion.div>
   );
 }
 
@@ -246,11 +288,6 @@ export default function FichaPaciente({
   const alertaPosibleAbandono =
     paciente.estado === "INGRESADO" && inasistenciasNoJustificadas >= 2;
 
-  const telLimpio = (paciente.telefono || "").replace(/\D/g, "");
-  const waUrl = telLimpio
-    ? `https://wa.me/${telLimpio.startsWith("56") ? telLimpio : `56${telLimpio}`}`
-    : null;
-
   function copiarResumen() {
     const resumen = [
       `${paciente.id_ccr} · ${paciente.nombre}`,
@@ -259,9 +296,8 @@ export default function FichaPaciente({
       `Sector: ${paciente.sector_cesfam || "-"}`,
       `Diagnóstico: ${paciente.diagnostico || "-"}`,
     ].join("\n");
-    void navigator.clipboard?.writeText(resumen).then(
-      () => toastSuccess("Resumen copiado al portapapeles."),
-      () => toastWarning("No se pudo copiar al portapapeles."),
+    void copiarTexto(resumen).then((ok) =>
+      ok ? toastSuccess("Resumen copiado al portapapeles.") : toastWarning("No se pudo copiar al portapapeles."),
     );
   }
 
@@ -366,45 +402,56 @@ export default function FichaPaciente({
   }
 
   return (
-    <ModalOverlay
+    <MotionConfig reducedMotion="user">
+    <MotionOverlay
       isOpen
       onOpenChange={(open) => { if (!open) onClose(); }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.18 }}
       className="ccr-ficha-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
     >
       <Modal className="w-full max-w-6xl">
-        <Dialog aria-label="Ficha del paciente" className="ccr-ficha-printable flex h-[min(92vh,900px)] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.5)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800">
+        <MotionDialog
+          aria-label="Ficha del paciente"
+          initial={{ opacity: 0, scale: 0.96, y: 16 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+          className="ccr-ficha-printable flex h-[min(92vh,900px)] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.5)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800">
         {/* ----- Cabecera ----- */}
-        <header className="shrink-0 border-b border-slate-200 px-6 py-4 dark:border-ink-black-600">
+        <header className="shrink-0 border-b border-slate-200 bg-gradient-to-br from-[#f4f8ff] via-white to-white px-6 py-5 dark:border-ink-black-600 dark:from-ink-black-900/60 dark:via-ink-black-800 dark:to-ink-black-800">
           <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
-                Ficha del paciente <span className="text-slate-300">·</span> {paciente.id_ccr}
-              </p>
-              <h2 className="mt-0.5 break-words text-xl font-extrabold leading-tight text-slate-950 dark:text-ink-black-50">
-                {paciente.nombre}
-              </h2>
-              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-slate-600 dark:text-ink-black-200">
-                <span className="font-bold tabular-nums text-slate-900 dark:text-ink-black-50">{formatearRut(paciente.rut)}</span>
-                <span className="text-slate-300" aria-hidden="true">·</span>
-                <span className={paciente.edad > 0 ? "font-bold text-slate-900 dark:text-ink-black-50" : "font-medium text-slate-500 dark:text-slate-400"}>{edadTexto}</span>
-                <span className="text-slate-300" aria-hidden="true">·</span>
-                <span className="font-semibold">{CATEGORIA_LABELS[paciente.categoria]}</span>
-              </p>
-              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                <BadgeEstado estado={paciente.estado} />
-                <BadgePrioridad prioridad={paciente.prioridad} />
-                <SectorBadge sector={paciente.sector_cesfam} />
+            <div className="flex min-w-0 items-start gap-4">
+              <div className="min-w-0">
+                <h2 className="break-words text-2xl font-extrabold leading-tight tracking-tight text-slate-950 dark:text-ink-black-50">
+                  {paciente.nombre}
+                </h2>
+                <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-slate-600 dark:text-ink-black-200">
+                  <span className="inline-flex items-center gap-0.5">
+                    <span className="font-bold tabular-nums text-slate-900 dark:text-ink-black-50">{formatearRut(paciente.rut)}</span>
+                    <BotonCopiar texto={formatearRut(paciente.rut)} etiqueta="RUT" />
+                  </span>
+                  <span className="h-3 w-px bg-slate-200 dark:bg-ink-black-600" aria-hidden="true" />
+                  <span className={paciente.edad > 0 ? "font-bold text-slate-900 dark:text-ink-black-50" : "font-medium text-slate-500 dark:text-slate-400"}>{edadTexto}</span>
+                  <span className="h-3 w-px bg-slate-200 dark:bg-ink-black-600" aria-hidden="true" />
+                  <span className="font-semibold">{CATEGORIA_LABELS[paciente.categoria]}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <BadgeEstado estado={paciente.estado} />
+                  <BadgePrioridad prioridad={paciente.prioridad} />
+                  <SectorBadge sector={paciente.sector_cesfam} />
+                </div>
+                <AlertaPanel
+                  alerta={paciente.alerta}
+                  puedeResolver={puedeCorregirDatos(usuario)}
+                  onResolver={async () => {
+                    const actualizado = await api.patch<Paciente>(`/pacientes/${paciente.id}/`, { alerta: "" });
+                    setPaciente(actualizado);
+                    toastSuccess("Observación marcada como revisada.");
+                    onRefresh();
+                  }}
+                />
               </div>
-              <AlertaPanel
-                alerta={paciente.alerta}
-                puedeResolver={puedeCorregirDatos(usuario)}
-                onResolver={async () => {
-                  const actualizado = await api.patch<Paciente>(`/pacientes/${paciente.id}/`, { alerta: "" });
-                  setPaciente(actualizado);
-                  toastSuccess("Observación marcada como revisada.");
-                  onRefresh();
-                }}
-              />
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <button type="button" onClick={() => router.push(`/paciente/${paciente.rut}`)} className="ccr-control-button">
@@ -430,25 +477,47 @@ export default function FichaPaciente({
         </header>
 
         {/* ----- Indicadores ----- */}
-        <div className="grid shrink-0 grid-cols-2 divide-x divide-slate-100 border-b border-slate-200 bg-slate-50/60 dark:divide-ink-black-700 dark:border-ink-black-600 dark:bg-ink-black-900/40 sm:grid-cols-4">
-          <Indicador label="Días en lista" value={diasEnLista} detalle={`Desde ${formatearFecha(paciente.fecha_derivacion)}`} />
-          <Indicador label="Intentos de contacto" value={paciente.n_intentos_contacto} detalle={`${totalLlamados} contacto${totalLlamados !== 1 ? "s" : ""} registrado${totalLlamados !== 1 ? "s" : ""}`} />
+        <motion.div
+          variants={contenedorEntrada}
+          initial="hidden"
+          animate="visible"
+          className="grid shrink-0 grid-cols-2 gap-3 border-b border-slate-200 bg-slate-50/60 px-6 py-4 dark:border-ink-black-600 dark:bg-ink-black-900/40 sm:grid-cols-4"
+        >
           <Indicador
+            icon={<FiClock size={14} />}
+            label="Días en lista"
+            value={diasEnLista}
+            unidad={diasEnLista === 1 ? "día" : "días"}
+            tono={diasEnLista >= 90 ? "rojo" : diasEnLista >= 45 ? "ambar" : "azul"}
+            progreso={diasEnLista / 90}
+            detalle={`Desde ${formatearFecha(paciente.fecha_derivacion)}`}
+          />
+          <Indicador
+            icon={<FiPhone size={14} />}
+            label="Intentos de contacto"
+            value={paciente.n_intentos_contacto}
+            tono={paciente.n_intentos_contacto >= 3 ? "ambar" : "neutro"}
+            detalle={`${totalLlamados} contacto${totalLlamados !== 1 ? "s" : ""} registrado${totalLlamados !== 1 ? "s" : ""}`}
+          />
+          <Indicador
+            icon={<FiAlertTriangle size={14} />}
             label="Inasistencias"
             value={inasistenciasNoJustificadas}
+            tono={inasistenciasNoJustificadas >= 2 ? "rojo" : inasistenciasNoJustificadas === 1 ? "ambar" : "neutro"}
             detalle={`${totalInasistencias} en total`}
-            alerta={inasistenciasNoJustificadas >= 2}
           />
           <Indicador
+            icon={<FiCalendar size={14} />}
             label="Próxima atención"
             value={paciente.proxima_atencion ? formatearFecha(paciente.proxima_atencion) : "Sin agenda"}
+            tono={paciente.proxima_atencion ? "verde" : "neutro"}
             detalle={paciente.proxima_atencion ? formatearFechaHoraCorta(paciente.proxima_atencion) : "Pendiente de agendar"}
           />
-        </div>
+        </motion.div>
 
         {/* ----- Cuerpo ----- */}
         <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_260px] lg:overflow-hidden">
-          <div className="space-y-4 bg-slate-50/40 p-5 dark:bg-ink-black-900/30 lg:overflow-y-auto">
+          <motion.div variants={contenedorEntrada} initial="hidden" animate="visible" className="space-y-4 bg-slate-50/40 p-5 dark:bg-ink-black-900/30 lg:overflow-y-auto">
             {error && (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-100">
                 {error}
@@ -463,85 +532,68 @@ export default function FichaPaciente({
               </div>
             )}
 
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <Section icon={<FiUser size={15} />} title="Datos del paciente">
-                <Field label="Nombre" value={paciente.nombre} />
-                <Field label="RUT" value={formatearRut(paciente.rut)} />
-                <Field label="Edad" value={paciente.edad > 0 ? `${paciente.edad} años` : ""} />
-                <Field label="Mayor de 60" value={paciente.mayor_60 ? "Sí" : "No"} />
-                <Field label="Sector" value={paciente.sector_cesfam ? <SectorBadge sector={paciente.sector_cesfam} /> : ""} />
-                <Field label="Sector territorial" value={paciente.sector_oficial} />
-              </Section>
-
-              <Section icon={<FiPhone size={15} />} title="Contacto">
-                <Field
-                  label="Teléfono"
-                  value={paciente.telefono ? <a className="text-blue-700 hover:underline dark:text-blue-300" href={`tel:${telLimpio}`}>{paciente.telefono}</a> : ""}
+            {/* Una sola ficha, sin secciones: solo lo que se necesita para trabajar al paciente. */}
+            <motion.section
+              variants={itemEntrada}
+              className="rounded-xl border border-slate-200 bg-white p-5 dark:border-ink-black-600 dark:bg-ink-black-800"
+            >
+              <Dato label="Diagnóstico" full destacado value={paciente.diagnostico} />
+              <dl className="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 border-t border-slate-100 pt-4 dark:border-ink-black-700 sm:grid-cols-2 xl:grid-cols-3">
+                <Dato label="Teléfono" value={paciente.telefono} />
+                <Dato label="Teléfono recados" value={paciente.telefono_recados} />
+                <Dato label="Sector territorial" value={paciente.sector_oficial} />
+                <Dato label="Derivado el" value={formatearFecha(paciente.fecha_derivacion)} />
+                <Dato label="Profesional que deriva" value={paciente.profesional} />
+                <Dato
+                  label="Responsable"
+                  value={kineNombre ?? <span className="font-semibold text-amber-700 dark:text-amber-300">Sin asignar</span>}
                 />
-                <Field label="Teléfono recados" value={paciente.telefono_recados} />
-                <Field label="Correo" value={paciente.email} />
-                <Field
+                {paciente.fecha_ingreso && <Dato label="Ingreso" value={formatearFecha(paciente.fecha_ingreso)} />}
+                {paciente.fecha_egreso && <Dato label="Egreso" value={formatearFecha(paciente.fecha_egreso)} />}
+                <Dato
                   label="Último contacto"
-                  value={ultimoLlamado ? `${formatearFechaHoraCorta(ultimoLlamado.fecha)} · ${ultimoLlamado.resultado_label}` : ""}
-                />
-                <Field label="Próxima acción" value={ultimoLlamado?.proxima_accion} />
-              </Section>
-
-              <Section icon={<FiFileText size={15} />} title="Derivación">
-                <Field label="Fecha de derivación" value={formatearFecha(paciente.fecha_derivacion)} />
-                <Field label="Categoría" value={CATEGORIA_LABELS[paciente.categoria]} />
-                <Field label="Prioridad" value={PRIORIDAD_LABELS[paciente.prioridad]} />
-                <Field label="Profesional que deriva" value={paciente.profesional} />
-                <Field label="Asignado histórico" value={paciente.asignado_historico ? "Sí" : "No"} />
-                <Field label="Diagnóstico" value={paciente.diagnostico} full />
-              </Section>
-
-              <Section icon={<FiActivity size={15} />} title="Seguimiento CCR">
-                <Field label="Estado" value={ESTADO_LABELS[paciente.estado]} />
-                <Field label="Profesional asignado" value={kineNombre ?? <span className="font-semibold text-amber-700 dark:text-amber-300">Sin asignar</span>} />
-                <Field label="Último cambio de estado" value={paciente.fecha_cambio_estado ? formatearFechaHoraCorta(paciente.fecha_cambio_estado) : ""} />
-                <Field label="Fecha de ingreso" value={paciente.fecha_ingreso ? formatearFecha(paciente.fecha_ingreso) : ""} />
-                <Field label="Fecha de egreso" value={paciente.fecha_egreso ? formatearFecha(paciente.fecha_egreso) : ""} />
-                <Field
-                  label="Última inasistencia"
                   value={
-                    ultimaInasistencia
-                      ? `${formatearFecha(ultimaInasistencia.fecha)} · ${ultimaInasistencia.justificada ? "Justificada" : "No justificada"}`
+                    ultimoLlamado
+                      ? `${formatearFechaHoraCorta(ultimoLlamado.fecha)} · ${ultimoLlamado.resultado_label}${ultimoLlamado.proxima_accion ? ` → ${ultimoLlamado.proxima_accion}` : ""}`
                       : ""
                   }
                 />
-                {motivoUltimaInasistencia && <Field label="Motivo inasistencia" value={motivoUltimaInasistencia} full />}
-                <Field
-                  label="Grupos"
-                  full
-                  value={
-                    gruposPaciente.length > 0 ? (
+                {ultimaInasistencia && (
+                  <Dato
+                    label="Última inasistencia"
+                    value={`${formatearFecha(ultimaInasistencia.fecha)} · ${ultimaInasistencia.justificada ? "Justificada" : "No justificada"}${motivoUltimaInasistencia ? ` · ${motivoUltimaInasistencia}` : ""}`}
+                  />
+                )}
+                {gruposPaciente.length > 0 && (
+                  <Dato
+                    label="Grupos"
+                    value={
                       <span className="flex flex-wrap gap-1.5">
                         {gruposPaciente.map((g) => (
                           <Link
                             key={g.id}
                             href={`/grupos?id=${g.id}`}
                             onClick={onClose}
-                            className="rounded-full bg-slate-100 text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200 px-2 py-0.5 text-[11px] font-semibold hover:bg-slate-200 dark:hover:bg-ink-black-600"
+                            className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-200 dark:bg-ink-black-700 dark:text-ink-black-200 dark:hover:bg-ink-black-600"
                           >
                             {g.nombre}
                           </Link>
                         ))}
                       </span>
-                    ) : (
-                      ""
-                    )
-                  }
-                />
-              </Section>
-            </div>
+                    }
+                  />
+                )}
+              </dl>
+            </motion.section>
 
             {usuario.rol !== "MEDICO" && (
-              <ObservacionesPaciente pacienteId={paciente.id} usuario={usuario} />
+              <motion.div variants={itemEntrada}>
+                <ObservacionesPaciente pacienteId={paciente.id} usuario={usuario} />
+              </motion.div>
             )}
 
             {/* ----- Historial de movimientos ----- */}
-            <section className="rounded-xl border border-slate-200 bg-white dark:border-ink-black-600 dark:bg-ink-black-800">
+            <motion.section variants={itemEntrada} className="rounded-xl border border-slate-200 bg-white dark:border-ink-black-600 dark:bg-ink-black-800">
               <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 dark:border-ink-black-700 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-center gap-2">
                   <FiClock size={15} className="text-blue-600 dark:text-blue-300" aria-hidden="true" />
@@ -616,23 +668,45 @@ export default function FichaPaciente({
                   <HistorialAcciones items={accionesVisibles} />
                 )}
               </div>
-            </section>
-          </div>
+            </motion.section>
+          </motion.div>
 
           {/* ----- Panel de acciones ----- */}
           <aside className="ccr-no-print space-y-4 border-t border-slate-200 bg-slate-50/70 p-4 dark:border-ink-black-600 dark:bg-ink-black-900/50 lg:overflow-y-auto lg:border-l lg:border-t-0">
-            {puedeCambiarEstado && (
-              <button type="button" onClick={() => setMostrarCambioEstado(true)} className="ccr-control-button-primary w-full">
-                <FiRefreshCw size={14} aria-hidden="true" />
-                Cambiar estado
+            {/* Un solo botón principal según el momento del paciente: sin responsable se
+                toma; ingresado se vuelve a citar y, debajo, se egresa; en el resto se cambia el estado. */}
+            {onTomar ? (
+              <button type="button" onClick={onTomar} className="ccr-control-button-primary w-full">
+                <FiUserPlus size={14} aria-hidden="true" />
+                Tomar paciente
               </button>
+            ) : paciente.estado === "INGRESADO" && puedeProgramar ? (
+              <div className="space-y-2">
+                <button type="button" onClick={() => setMostrarProgramacion(true)} className="ccr-control-button-primary w-full">
+                  <FiCalendar size={14} aria-hidden="true" />
+                  Volver a citar
+                </button>
+                {puedeCambiarEstado && (
+                  <button type="button" onClick={() => setMostrarCambioEstado(true)} className="ccr-control-button w-full">
+                    <FiLogOut size={14} aria-hidden="true" />
+                    Egresar
+                  </button>
+                )}
+              </div>
+            ) : (
+              puedeCambiarEstado && (
+                <button type="button" onClick={() => setMostrarCambioEstado(true)} className="ccr-control-button-primary w-full">
+                  <FiRefreshCw size={14} aria-hidden="true" />
+                  {paciente.estado === "INGRESADO" ? "Egresar" : "Cambiar estado"}
+                </button>
+              )
             )}
 
             <GrupoAcciones titulo="Gestión">
               {puedeRegistrarLlamado && (
                 <AccionFicha icon={<FiPhone size={14} />} label="Registrar contacto" onClick={() => setMostrarContacto(true)} />
               )}
-              {puedeProgramar && (
+              {puedeProgramar && paciente.estado !== "INGRESADO" && (
                 <AccionFicha
                   icon={<FiCalendar size={14} />}
                   label={paciente.proxima_atencion ? "Reprogramar atención" : "Programar atención"}
@@ -642,34 +716,17 @@ export default function FichaPaciente({
               {paciente.estado === "INGRESADO" && puedeCambiarEstado && (
                 <AccionFicha icon={<FiAlertTriangle size={14} />} tono="ambar" label="Registrar inasistencia" onClick={() => setMostrarInasistencia(true)} />
               )}
-              {puedeCorregirDatos(usuario) && (
+              {usuario.rol === "ADMIN" && (
                 <AccionFicha
                   icon={<FiUserPlus size={14} />}
                   label={paciente.kine_asignado ? "Cambiar profesional" : "Asignar profesional"}
                   onClick={() => setMostrarEdicion(true)}
                 />
               )}
-              {onTomar && <AccionFicha icon={<FiUserPlus size={14} />} label="Tomar paciente" onClick={onTomar} />}
               <AccionFicha icon={<FiGitCommit size={14} />} label="Ver actividad" onClick={() => router.push(`/linea-tiempo?rut=${paciente.rut}`)} />
             </GrupoAcciones>
 
             <GrupoAcciones titulo="Comunicación">
-              <AccionFicha
-                icon={<FiPhoneCall size={14} />}
-                label="Llamar"
-                href={telLimpio ? `tel:${telLimpio}` : undefined}
-                disabled={!telLimpio}
-                titulo={telLimpio ? undefined : "Sin teléfono registrado"}
-              />
-              <AccionFicha
-                icon={<FaWhatsapp size={14} />}
-                tono="verde"
-                label="WhatsApp"
-                href={waUrl ?? undefined}
-                externo
-                disabled={!waUrl}
-                titulo={waUrl ? undefined : "Sin teléfono registrado"}
-              />
               <AccionFicha icon={<FiCopy size={14} />} label="Copiar resumen" onClick={copiarResumen} />
             </GrupoAcciones>
 
@@ -694,7 +751,7 @@ export default function FichaPaciente({
           </aside>
         </div>
 
-        </Dialog>
+        </MotionDialog>
 
       {/* Los submodales van dentro de <Modal>: react-aria deja inerte todo lo que
           queda fuera del modal activo y no se podrian usar ni cerrar. */}
@@ -793,7 +850,8 @@ export default function FichaPaciente({
         />
       )}
       </Modal>
-    </ModalOverlay>
+    </MotionOverlay>
+    </MotionConfig>
   );
 }
 
