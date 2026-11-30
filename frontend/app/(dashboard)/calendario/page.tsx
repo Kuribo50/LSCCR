@@ -854,7 +854,7 @@ export default function CalendarioPage() {
       <ConfirmDialog
         isOpen={Boolean(eliminandoCita)}
         title="Eliminar cita"
-        message="Se quitará la próxima atención programada. El paciente no será eliminado y el evento quedará en el historial de acciones."
+        message="Se quitará la cita. El paciente no se elimina y queda en su historial."
         confirmLabel="Eliminar cita"
         cancelLabel="Cancelar"
         variant="danger"
@@ -899,7 +899,7 @@ export default function CalendarioPage() {
       <ConfirmDialog
         isOpen={Boolean(cerrarTodas)}
         title="Registrar asistencia a todas"
-        message={`Se registrará que ${cerrarTodas?.length ?? 0} paciente${cerrarTodas?.length !== 1 ? "s" : ""} asistieron a su cita pasada. Si alguno no vino, márcalo antes como «No asistió».`}
+        message={`Se registrará la asistencia de ${cerrarTodas?.length ?? 0} paciente${cerrarTodas?.length !== 1 ? "s" : ""}. Si alguno faltó, márcalo antes como «No asistió».`}
         confirmLabel="Registrar asistencias"
         cancelLabel="Cancelar"
         variant="primary"
@@ -979,7 +979,7 @@ function CitaRow({
               type="button"
               onClick={onAsistio}
               disabled={ocupado}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-blue-500 px-3 text-xs font-bold text-white outline-none transition-colors hover:bg-blue-600 focus-visible:ring-2 focus-visible:ring-slate-950/30 disabled:opacity-50 dark:bg-blue-500 dark:text-white"
+              className={botonPrimario}
             >
               <FiCheckCircle size={13} aria-hidden="true" />
               Asistió
@@ -988,7 +988,7 @@ function CitaRow({
               type="button"
               onClick={onNoAsistio}
               disabled={ocupado}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 outline-none transition-colors hover:border-amber-300 hover:bg-amber-50 hover:text-amber-800 focus-visible:ring-2 focus-visible:ring-amber-500/30 disabled:opacity-50 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200"
+              className={botonAviso}
             >
               <FiXCircle size={13} aria-hidden="true" />
               No asistió
@@ -1237,7 +1237,7 @@ function GestionarCitaModal({
                 </button>
               </div>
             ) : (
-              <button type="button" onClick={onClose} className="ccr-button-cancel h-9 px-4 text-sm">
+              <button type="button" onClick={onClose} className="ccr-button-cancel">
                 Cerrar
               </button>
             )}
@@ -1314,10 +1314,10 @@ function InasistenciaAgendaModal({
             type="button"
             onClick={() => onConfirm(motivo.trim(), justificada)}
             disabled={loading}
-            className="inline-flex h-9 items-center gap-2 rounded-lg bg-blue-500 px-4 text-xs font-bold text-white transition hover:bg-blue-600 disabled:opacity-50"
+            className="ccr-control-button-primary disabled:opacity-50"
           >
             {loading ? <FiRefreshCw className="animate-spin" size={13} /> : <FiXCircle size={13} />}
-            {loading ? "Guardando..." : "Guardar"}
+            {loading ? "Guardando…" : "Guardar"}
           </button>
         </div>
         </Dialog>
@@ -1459,7 +1459,7 @@ function AgendarDialog({
 
           <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-5 py-3 text-[11px] font-semibold text-slate-500 dark:border-ink-black-600 dark:bg-ink-black-900">
             <span>{resultados.length === 60 ? "Mostrando los primeros 60" : `${resultados.length} pacientes`}</span>
-            <button type="button" onClick={onClose} className="ccr-control-button">
+            <button type="button" onClick={onClose} className="ccr-button-cancel">
               Cerrar
             </button>
           </div>

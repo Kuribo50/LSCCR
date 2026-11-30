@@ -721,8 +721,8 @@ function TarjetaRiesgo({ item }: { item: InasistenciaPacienteResumen }) {
           )}
           <p className="mt-2 text-[12px] font-medium text-slate-600 dark:text-ink-black-200">
             {item.no_justificadas > 0
-              ? "Contacta al paciente y justifica sus faltas. Si no hay motivo y no responde, evalúa el egreso por abandono desde Ver ficha."
-              : "Contacta al paciente y confirma que sigue interesado. Si no responde, evalúa el egreso por abandono desde Ver ficha."}
+              ? "Contáctalo y justifica sus faltas. Si no responde, evalúa egreso por abandono."
+              : "Confirma que sigue interesado. Si no responde, evalúa egreso por abandono."}
           </p>
         </div>
       </div>
@@ -947,14 +947,14 @@ function EditorMotivo({
         className="ccr-control-input mt-2 w-full resize-none px-3 py-2 text-[12px]"
       />
       <div className="mt-2 flex justify-end gap-2">
-        <button type="button" onClick={onCancelar} disabled={guardando} className="ccr-control-button h-8 px-3 text-[12px]">
+        <button type="button" onClick={onCancelar} disabled={guardando} className="ccr-button-cancel">
           Cancelar
         </button>
         <button
           type="button"
           onClick={() => onGuardar(motivo)}
           disabled={guardando || !motivo.trim()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-bold bg-slate-900 text-white hover:bg-slate-700 dark:bg-white dark:text-ink-black-900 dark:hover:bg-ink-black-100 disabled:cursor-not-allowed disabled:opacity-50"
+          className="ccr-control-button-primary disabled:opacity-50"
         >
           <FiCheck size={13} aria-hidden="true" />
           {guardando ? "Guardando…" : luegoAgendar ? (faltan > 1 ? "Justificar y seguir" : "Justificar y agendar") : yaJustificada ? "Guardar motivo" : "Justificar"}

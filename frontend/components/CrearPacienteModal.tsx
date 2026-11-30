@@ -212,11 +212,8 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                   </div>
                   <div>
                     <h2 className="text-base font-black text-slate-950 dark:text-[color:var(--text-primary)]">
-                      Ingreso Manual de Paciente
+                      Nuevo paciente
                     </h2>
-                    <p className="text-[13px] font-semibold text-slate-500 dark:text-[color:var(--text-muted)]">
-                      Formulario avanzado para nuevos ingresos a la lista base.
-                    </p>
                   </div>
                 </div>
                 <button
@@ -239,7 +236,7 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
 
                 <form id="crear-paciente-form" onSubmit={handleSubmit} className="space-y-4">
                   <div className="rounded-xl border border-blue-100 dark:border-[var(--brand-border)] bg-white dark:bg-[var(--bg-card)] p-4 shadow-sm">
-                    <h3 className="mb-3 text-[11px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-200">Identificacion</h3>
+                    <h3 className="mb-3 text-[11px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-200">Identificación</h3>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                       <div className="space-y-1.5 sm:col-span-1">
                         <label className="text-[12px] font-bold text-slate-700 dark:text-[color:var(--text-secondary)]">
@@ -255,7 +252,7 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                       </div>
                       <div className="space-y-1.5 sm:col-span-3">
                         <label className="text-[12px] font-bold text-slate-700 dark:text-[color:var(--text-secondary)]">
-                          Nombre Completo
+                          Nombre completo
                         </label>
                         <input
                           required
@@ -269,11 +266,11 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                   </div>
 
                   <div className="rounded-xl border border-blue-100 dark:border-[var(--brand-border)] bg-white dark:bg-[var(--bg-card)] p-4 shadow-sm">
-                    <h3 className="mb-3 text-[11px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-200">Demografia y Contacto</h3>
+                    <h3 className="mb-3 text-[11px] font-black uppercase tracking-wider text-blue-700 dark:text-blue-200">Demografía y contacto</h3>
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
                       <div className="space-y-1.5">
                         <label className="text-[12px] font-bold text-slate-700 dark:text-[color:var(--text-secondary)]">
-                          Fecha Nacimiento
+                          Fecha de nacimiento
                         </label>
                         <CampoFecha
                           compacto
@@ -324,7 +321,7 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[12px] font-bold text-slate-700 dark:text-[color:var(--text-secondary)]">
-                          Correo Electrónico
+                          Correo electrónico
                         </label>
                         <input
                           type="email"
@@ -431,7 +428,7 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[12px] font-bold text-slate-700 dark:text-[color:var(--text-secondary)]">
-                          Fecha Derv. Original
+                          Fecha de derivación
                         </label>
                         <CampoFecha
                           compacto
@@ -484,7 +481,7 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                   type="button"
                   onClick={close}
                   disabled={loading}
-                  className="rounded-xl px-5 py-2 text-[13px] font-bold text-slate-600 dark:text-[color:var(--text-secondary)] transition hover:bg-blue-50 dark:hover:bg-[var(--brand-light)] hover:text-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50"
+                  className="ccr-button-cancel"
                 >
                   Cancelar
                 </button>
@@ -492,12 +489,12 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
                   type="submit"
                   form="crear-paciente-form"
                   disabled={loading}
-                  className="flex min-w-[150px] items-center justify-center rounded-xl bg-blue-500 px-6 py-2.5 text-[13px] font-bold text-white shadow-sm transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50"
+                  className="ccr-control-button-primary min-w-[150px] disabled:opacity-60"
                 >
                   {loading ? (
                     <div className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
                   ) : (
-                    "Guardar Ingreso"
+                    "Guardar ingreso"
                   )}
                 </button>
               </footer>

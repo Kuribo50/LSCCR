@@ -4,8 +4,8 @@
 export const botonBase =
   "inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold outline-none transition-colors focus-visible:ring-2 disabled:opacity-50";
 
-/** Acción principal: azul sólido. */
-export const botonPrimario = `${botonBase} bg-blue-500 text-white hover:bg-blue-600 focus-visible:ring-slate-950/30`;
+/** Acción principal: el mismo azul del proyecto que ccr-control-button-primary. */
+export const botonPrimario = `${botonBase} bg-[color:var(--action)] text-white hover:bg-[color:var(--action-hover)] focus-visible:ring-slate-950/30`;
 
 /** Acción secundaria neutra: blanco con borde. */
 export const botonSecundario = `${botonBase} border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus-visible:ring-slate-950/20 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200 dark:hover:bg-ink-black-700`;

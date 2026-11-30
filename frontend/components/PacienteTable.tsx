@@ -126,7 +126,7 @@ export default function PacienteTable({
                   onAsignarme={async (p) => {
                     if (
                       !window.confirm(
-                        "¿Estás seguro que deseas tomar a este paciente? Comenzará su seguimiento y pasará a tu sección Mis pacientes.",
+                        "¿Tomar a este paciente? Pasará a Mis pacientes.",
                       )
                     ) {
                       return;

@@ -82,7 +82,7 @@ export function AlertaPanel({
           className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-blue-700 ring-1 ring-blue-200 transition hover:bg-blue-100 disabled:opacity-60 dark:bg-ink-black-800 dark:text-blue-200 dark:ring-blue-500/30"
         >
           <FiCheck size={12} aria-hidden="true" />
-          {guardando ? "Guardando..." : "Marcar como revisado"}
+          {guardando ? "Guardando…" : "Marcar como revisado"}
         </button>
       )}
     </div>

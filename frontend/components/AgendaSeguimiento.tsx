@@ -205,7 +205,7 @@ export function PanelSinCerrar({
       etiqueta="Pendientes"
       colorEtiqueta="text-amber-700 dark:text-amber-300"
       titulo={`${citas.length} cita${citas.length !== 1 ? "s" : ""} sin cerrar`}
-      descripcion="Ya pasó la hora y no se registró asistencia. Ciérralas para que inasistencias y riesgo de abandono sean correctos."
+      descripcion="Ya pasó la hora y falta registrar la asistencia."
       pie={
         gestionables.length > 1 ? (
           <button
@@ -407,7 +407,7 @@ export function PanelConfirmaciones({
       etiqueta="Confirmaciones"
       colorEtiqueta="text-blue-700 dark:text-blue-300"
       titulo={nombreDia}
-      descripcion="Llama para recordar la hora y evitar inasistencias. Lo que registres queda en el historial de llamados."
+      descripcion="Llama para recordar la hora y evitar inasistencias."
       extra={
         citas.length > 0 && (
           <div className="mt-3">

@@ -339,7 +339,7 @@ export default function FilterPopover<TData>({
         <button
           type="button"
           onClick={() => onApply(shouldApplyVisibleOnly ? visibleOptions : undefined)}
-          className="ccr-filter-apply inline-flex h-8 items-center rounded-lg bg-blue-500 px-4 text-[11px] font-bold text-white outline-none transition-colors hover:bg-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/40"
+          className="ccr-filter-apply inline-flex h-8 items-center rounded-lg bg-[color:var(--action)] px-4 text-[11px] font-bold text-white outline-none transition-colors hover:bg-[color:var(--action)] focus-visible:ring-2 focus-visible:ring-blue-500/40"
         >
           Aplicar
         </button>

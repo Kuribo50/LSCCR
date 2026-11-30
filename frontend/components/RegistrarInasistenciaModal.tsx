@@ -145,18 +145,18 @@ export default function RegistrarInasistenciaModal({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="ccr-control-button px-4 py-2 text-xs disabled:opacity-50"
+              className="ccr-button-cancel disabled:opacity-50"
             >
-              Cerrar
+              Cancelar
             </button>
             <button
               type="button"
               onClick={() => void handleSubmit()}
               disabled={loading || !fecha}
-              className="inline-flex items-center gap-2 rounded-md bg-blue-500 px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:opacity-60"
+              className="ccr-control-button-primary disabled:opacity-60"
             >
               {loading ? <FiRefreshCw className="animate-spin" size={13} /> : <FiCalendar size={13} />}
-              {loading ? "Guardando..." : "Registrar"}
+              {loading ? "Guardando…" : "Registrar"}
             </button>
           </div>
         </div>

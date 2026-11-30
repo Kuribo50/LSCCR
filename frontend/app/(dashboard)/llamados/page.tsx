@@ -990,7 +990,7 @@ function ContadorIntentos({ paciente: p }: { paciente: Paciente }) {
           <PistaAyuda
             texto={
               umbral
-                ? "Llamados en que el paciente no contestó, sobre el máximo permitido. Al llegar al máximo pasa a Rescate y, si sigue sin contestar, a egreso administrativo."
+                ? "Llamados sin respuesta. Al llegar al máximo pasa a Rescate y luego a egreso administrativo."
                 : "Solo se cuentan en pacientes de la lista de espera. Los ingresados no pasan a Rescate por no contestar."
             }
           />

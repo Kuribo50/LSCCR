@@ -315,11 +315,11 @@ export default function CambiarEstadoModal({
                 type="button"
                 onClick={handleConfirm}
                 disabled={loading || !puedeConfirmar}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-blue-500 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-500 dark:disabled:bg-[#2a2a2a] dark:disabled:text-slate-500"
+                className="ccr-control-button-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {loading && <FiLoader size={14} className="animate-spin" aria-hidden="true" />}
                 {loading
-                  ? "Guardando..."
+                  ? "Guardando…"
                   : estadoNuevo
                     ? `Pasar a ${ESTADO_LABELS[estadoNuevo]}`
                     : "Confirmar cambio"}
@@ -327,7 +327,7 @@ export default function CambiarEstadoModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-[#2a2a2a] dark:bg-[#151515] dark:text-slate-300 dark:hover:bg-[#202020]"
+                className="ccr-button-cancel"
               >
                 Cancelar
               </button>

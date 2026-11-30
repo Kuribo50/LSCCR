@@ -74,10 +74,10 @@ describe("ConfirmDialog", () => {
 
   // ---- Loading state -------------------------------------------------------
 
-  it("shows 'Procesando...' when loading is true", () => {
+  it("shows 'Procesando…' when loading is true", () => {
     render(<ConfirmDialog {...defaultProps} loading={true} />);
 
-    expect(screen.getByText("Procesando...")).toBeInTheDocument();
+    expect(screen.getByText("Procesando…")).toBeInTheDocument();
   });
 
   it("disables both buttons when loading", () => {

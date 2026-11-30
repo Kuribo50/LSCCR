@@ -440,7 +440,7 @@ export default function IngresoManual() {
                 className="rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition disabled:opacity-50"
                 style={{ backgroundColor: '#335fdb' }}
               >
-                {importando ? 'Importando...' : `Importar ${filas.length} registros`}
+                {importando ? 'Importando…' : `Importar ${filas.length} registros`}
               </button>
             </div>
           </>

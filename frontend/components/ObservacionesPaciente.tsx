@@ -205,7 +205,7 @@ export default function ObservacionesPaciente({
                   type="button"
                   disabled={guardando || !nuevo.texto.trim()}
                   onClick={() => void crear()}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                  className="ccr-control-button-primary disabled:opacity-50"
                 >
                   Guardar
                 </button>
@@ -347,7 +347,7 @@ export default function ObservacionesPaciente({
                           type="button"
                           disabled={guardando || !borrador.texto.trim()}
                           onClick={() => void guardarEdicion(o.id)}
-                          className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-[12px] font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                          className="ccr-control-button-primary disabled:opacity-50"
                         >
                           <FiCheck size={12} /> Guardar
                         </button>

@@ -530,7 +530,7 @@ export default function PacienteSearchBox({
             </button>
           ) : (
             <span className="text-[10px] font-bold text-blue-700 dark:text-blue-200">
-              {loading ? "Buscando..." : `${suggestions.length} resultado${suggestions.length === 1 ? "" : "s"}`}
+              {loading ? "Buscando…" : `${suggestions.length} resultado${suggestions.length === 1 ? "" : "s"}`}
             </span>
           )}
         </div>
@@ -571,7 +571,7 @@ export default function PacienteSearchBox({
             <a
               href={viewAllHref}
               onClick={viewAllResults}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-500 px-3 py-2.5 text-xs font-black text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-100"
+              className="ccr-control-button-primary w-full disabled:opacity-50"
             >
               Ver listado completo
               <FiArrowRight size={14} />

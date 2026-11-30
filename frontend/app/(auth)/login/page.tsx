@@ -236,7 +236,7 @@ export default function LoginPage() {
 
               <button type="submit" disabled={loading || !rut.trim() || !password.trim()}
                 className="flex h-[52px] w-full items-center justify-center gap-2 rounded-full bg-[color:var(--action)] px-4 text-[15px] font-bold text-white outline-none transition-all hover:bg-[color:var(--action-hover)] hover:shadow-[0_10px_26px_-8px_rgba(30,58,138,0.7)] focus-visible:ring-2 focus-visible:ring-[color:var(--brand-focus-ring)] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60">
-                {loading ? (<><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" /> Verificando...</>) : (<>Ingresar <FiArrowRight size={16} aria-hidden="true" /></>)}
+                {loading ? (<><span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden="true" /> Verificando…</>) : (<>Ingresar <FiArrowRight size={16} aria-hidden="true" /></>)}
               </button>
             </form>
 

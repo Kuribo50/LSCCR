@@ -23,7 +23,7 @@ export default function Autocompletar({
   value,
   onChange,
   opciones,
-  placeholder = "Buscar...",
+  placeholder = "Buscar…",
   permitirLibre = false,
   ariaLabel,
   className = "",

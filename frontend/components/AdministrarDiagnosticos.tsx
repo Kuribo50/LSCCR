@@ -64,7 +64,7 @@ function GrupoDuplicados({ grupo, onUnir }: { grupo: GrupoDuplicado; onUnir: (de
         <button
           type="button"
           onClick={() => onUnir(destino)}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+          className="ccr-control-button-primary disabled:opacity-50"
         >
           <FiGitMerge size={12} /> Unir en {destino.nombre}
         </button>
@@ -172,13 +172,13 @@ function Fila({
                 aria-label={`Nuevo nombre para ${diagnostico.nombre}`}
                 className="h-9 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold uppercase text-slate-900 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-500/20 dark:border-ink-black-600 dark:bg-ink-black-900 dark:text-white"
               />
-              <button type="button" onClick={cancelar} className="h-9 rounded-lg px-3 text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-ink-black-200 dark:hover:bg-ink-black-700">
+              <button type="button" onClick={cancelar} className="ccr-button-cancel">
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={!cambiado || guardando}
-                className="h-9 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-40"
+                className="ccr-control-button-primary disabled:opacity-40"
               >
                 {guardando ? "Guardando…" : "Guardar"}
               </button>
@@ -380,7 +380,7 @@ export default function AdministrarDiagnosticos({
                 <button
                   type="submit"
                   disabled={!nuevo.trim()}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-blue-600 px-3 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-40"
+                  className="ccr-control-button-primary shrink-0 disabled:opacity-40"
                 >
                   <FiPlus size={13} /> Agregar
                 </button>
@@ -455,7 +455,7 @@ export default function AdministrarDiagnosticos({
                         type="button"
                         disabled={borrando}
                         onClick={() => void confirmarUnir()}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+                        className="ccr-control-button-primary disabled:opacity-50"
                       >
                         <FiGitMerge size={12} /> {borrando ? "Uniendo…" : "Unir"}
                       </button>

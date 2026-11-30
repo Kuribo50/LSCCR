@@ -226,7 +226,7 @@ export default function AsignarContactoModal({
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="ccr-control-button rounded-xl px-5 py-2.5 text-sm disabled:opacity-60"
+              className="ccr-button-cancel disabled:opacity-60"
             >
               Cancelar
             </button>
@@ -235,14 +235,14 @@ export default function AsignarContactoModal({
               onClick={onConfirm}
               disabled={loading}
               whileTap={reducir ? undefined : { scale: 0.97 }}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-blue-500 px-5 py-2.5 text-sm font-bold text-white shadow-[0_12px_24px_-14px_rgba(51,95,219,0.9)] transition hover:bg-blue-700 disabled:opacity-50"
+              className="ccr-control-button-primary disabled:opacity-60"
             >
               {loading ? (
                 <FiLoader size={14} className="animate-spin" aria-hidden="true" />
               ) : (
                 <FiUserCheck size={14} aria-hidden="true" />
               )}
-              {loading ? "Asignando..." : "Guardar y tomar"}
+              {loading ? "Asignando…" : "Guardar y tomar"}
             </motion.button>
           </div>
         </div>

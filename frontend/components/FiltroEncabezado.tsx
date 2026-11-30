@@ -253,7 +253,7 @@ function Popover({
         <button
           type="button"
           onClick={onCerrar}
-          className="inline-flex h-8 items-center rounded-lg bg-blue-500 px-4 text-[11px] font-bold text-white outline-none hover:bg-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500/40"
+          className="inline-flex h-8 items-center rounded-lg bg-[color:var(--action)] px-4 text-[11px] font-bold text-white outline-none hover:bg-[color:var(--action)] focus-visible:ring-2 focus-visible:ring-blue-500/40"
         >
           Listo
         </button>

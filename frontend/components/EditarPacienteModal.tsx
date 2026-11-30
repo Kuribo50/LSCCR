@@ -596,7 +596,7 @@ export default function EditarPacienteModal({
           </button>
           <button type="submit" form="editar-paciente-form" disabled={loading || emailInvalido || sinCambios} className="ccr-control-button-primary disabled:opacity-60">
             {loading ? <FiRefreshCw className="animate-spin" size={13} aria-hidden="true" /> : <FiCheck size={14} aria-hidden="true" />}
-            {loading ? "Guardando..." : "Guardar cambios"}
+            {loading ? "Guardando…" : "Guardar cambios"}
           </button>
         </footer>
 

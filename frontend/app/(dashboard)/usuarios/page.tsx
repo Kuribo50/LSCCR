@@ -692,16 +692,16 @@ function UsuarioModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50 dark:border-[#2a2a2a] dark:bg-[#151515] dark:text-ink-black-50 dark:hover:bg-[#202020]"
+              className="ccr-button-cancel"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="rounded-lg bg-blue-500 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="ccr-control-button-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? "Guardando..." : editando ? "Guardar cambios" : "Crear usuario"}
+              {loading ? "Guardando…" : editando ? "Guardar cambios" : "Crear usuario"}
             </button>
           </div>
         </form>

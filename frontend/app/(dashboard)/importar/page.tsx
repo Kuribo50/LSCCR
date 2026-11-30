@@ -843,7 +843,7 @@ function ImportarContenido() {
         className="ccr-control-button ccr-control-button-primary inline-flex flex-1 items-center justify-center gap-2 px-4 py-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
       >
         <FiCheckCircle size={16} />
-        {importLoading ? "Importando..." : "Confirmar e importar"}
+        {importLoading ? "Importando…" : "Confirmar e importar"}
       </button>
       {hayOrigen && !previewLoading && !preview && (
         <button
@@ -1239,7 +1239,7 @@ function ImportarContenido() {
                           <div className="flex items-center gap-2">
                             <span className="rounded-full border border-blue-100 bg-white px-2.5 py-1 text-[11px] font-black text-blue-800 dark:!border-[#262626] dark:!bg-[#111111] dark:!text-ink-black-300">
                               {previewLoading && modoImportacion === "pegado"
-                                ? "Previsualizando..."
+                                ? "Previsualizando…"
                                 : `${preview ? preview.total : filasPegadas.length} filas`}
                             </span>
                             {textoPegado.trim() && (
@@ -1629,7 +1629,7 @@ function ImportarContenido() {
                   className="ccr-control-button ccr-control-button-primary inline-flex items-center justify-center gap-2 px-5 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   <FiCheckCircle size={15} />
-                  {importLoading ? "Importando..." : "Importar corte"}
+                  {importLoading ? "Importando…" : "Importar corte"}
                 </button>
               </div>
             </div>

@@ -1327,7 +1327,7 @@ export default function HistorialMensualPage() {
                 disabled={eliminando}
                 className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-red-700 disabled:opacity-60"
               >
-                <FiTrash2 size={13} /> {eliminando ? "Eliminando..." : "Eliminar mes"}
+                <FiTrash2 size={13} /> {eliminando ? "Eliminando…" : "Eliminar mes"}
               </button>
             </div>
           </div>

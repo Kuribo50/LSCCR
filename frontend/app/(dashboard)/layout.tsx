@@ -197,9 +197,9 @@ function CambioPasswordObligatorio({
             <button
               type="submit"
               disabled={loading}
-              className="rounded-lg bg-blue-500 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="ccr-control-button-primary disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? 'Guardando...' : 'Actualizar contraseña'}
+              {loading ? 'Guardando…' : 'Actualizar contraseña'}
             </button>
           </div>
         </form>

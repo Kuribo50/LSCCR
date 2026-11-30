@@ -59,6 +59,20 @@ import { useAPI } from "@/lib/swr";
 import { useEntradaFilas } from "@/lib/useEntradaFilas";
 
 const FichaPaciente = dynamic(() => import("@/components/FichaPaciente"), { ssr: false });
+const ConfirmDialog = dynamic(() => import("@/components/ConfirmDialog"), { ssr: false });
+
+/** Acciones hechas en esta sesión que se pueden deshacer (sobreviven a recargar la página). */
+type AccionHecha = { lote: string; texto: string };
+const CLAVE_ACCIONES = "ccr-revision-acciones";
+function leerAcciones(): AccionHecha[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const lista = JSON.parse(window.sessionStorage.getItem(CLAVE_ACCIONES) || "[]");
+    return Array.isArray(lista) ? lista : [];
+  } catch {
+    return [];
+  }
+}
 
 // =============================================================================
 // Filtros, tipos y helpers
@@ -577,8 +591,22 @@ function RevisionImportacion() {
   const [actionLoading, setActionLoading] = useState(false);
   const [autoLoading, setAutoLoading] = useState(false);
   const [autoConfirm, setAutoConfirm] = useState(false);
-  // Última acción hecha en esta sesión, para ofrecer "Deshacer".
-  const [ultimaAccion, setUltimaAccion] = useState<{ lote: string; texto: string } | null>(null);
+  // Todas las acciones de la sesión (no solo la última): descartar o resolver a varios
+  // pacientes seguidos no debe impedir recuperar los anteriores.
+  const [acciones, setAcciones] = useState<AccionHecha[]>(leerAcciones);
+  const ultimaAccion = acciones[acciones.length - 1] ?? null;
+  const [confirmarDescarte, setConfirmarDescarte] = useState(false);
+  function guardarAcciones(lista: AccionHecha[]) {
+    setAcciones(lista);
+    try {
+      window.sessionStorage.setItem(CLAVE_ACCIONES, JSON.stringify(lista.slice(-50)));
+    } catch {
+      /* sin almacenamiento: la pila vive solo en memoria */
+    }
+  }
+  function agregarAccion(accion: AccionHecha) {
+    guardarAcciones([...acciones.filter((a) => a.lote !== accion.lote), accion]);
+  }
   const [deshaciendo, setDeshaciendo] = useState(false);
   const [ocultarAuto, setOcultarAuto] = useState(false);
   const [cargaAbierta, setCargaAbierta] = useState(true);
@@ -801,7 +829,7 @@ function RevisionImportacion() {
       );
       const nombre = seleccionado.paciente_nombre || seleccionado.nombre || "la observación";
       if (res.item.lote_resolucion) {
-        setUltimaAccion({
+        agregarAccion({
           lote: res.item.lote_resolucion,
           texto:
             accion === "VOLVER_A_LISTA"
@@ -849,7 +877,7 @@ function RevisionImportacion() {
         `Se resolvieron ${res.resueltas} observaciones: ${res.advertencias} de sector ` +
         `(${res.fichas_completadas} fichas completadas) y ${res.recurrentes} recurrentes que siguen en lista ` +
         `(${res.esperas_acumuladas} con espera aumentada).`;
-      if (res.resueltas > 0) setUltimaAccion({ lote: res.lote, texto });
+      if (res.resueltas > 0) agregarAccion({ lote: res.lote, texto });
       toast.success(texto);
       await cargarRevision();
       window.dispatchEvent(new CustomEvent("ccr:refresh-sidebar"));
@@ -860,13 +888,25 @@ function RevisionImportacion() {
     }
   }
 
-  async function deshacer(payload: { lote: string } | { items: Array<{ importacion_id: number; index: number }> }) {
+  async function deshacer(
+    payload: { lote: string } | { lotes: string[] } | { items: Array<{ importacion_id: number; index: number }> },
+  ) {
     setDeshaciendo(true);
     try {
-      const res = await api.post<{ deshechas: number; fichas_restauradas: number; fichas_creadas_conservadas: number }>(
-        "/importar/revision/deshacer/",
-        payload,
-      );
+      type Resultado = { deshechas: number; fichas_restauradas: number; fichas_creadas_conservadas: number };
+      // Varios lotes ("Deshacer todos"): uno por uno, sumando los resultados.
+      const lotes = "lotes" in payload ? payload.lotes : "lote" in payload ? [payload.lote] : null;
+      const res: Resultado = { deshechas: 0, fichas_restauradas: 0, fichas_creadas_conservadas: 0 };
+      if (lotes) {
+        for (const lote of [...lotes].reverse()) {
+          const r = await api.post<Resultado>("/importar/revision/deshacer/", { lote });
+          res.deshechas += r.deshechas;
+          res.fichas_restauradas += r.fichas_restauradas;
+          res.fichas_creadas_conservadas += r.fichas_creadas_conservadas;
+        }
+      } else {
+        Object.assign(res, await api.post<Resultado>("/importar/revision/deshacer/", payload));
+      }
       toast.success(
         `${res.deshechas} observación${res.deshechas !== 1 ? "es" : ""} vuelve${res.deshechas !== 1 ? "n" : ""} a pendiente` +
           (res.fichas_restauradas ? `; ${res.fichas_restauradas} ficha(s) recuperaron sus datos previos.` : ".") +
@@ -874,7 +914,7 @@ function RevisionImportacion() {
             ? ` ${res.fichas_creadas_conservadas} ficha(s) creada(s) desde la revisión se conservan.`
             : ""),
       );
-      setUltimaAccion(null);
+      if (lotes) guardarAcciones(acciones.filter((a) => !lotes.includes(a.lote)));
       await cargarRevision();
       window.dispatchEvent(new CustomEvent("ccr:refresh-sidebar"));
     } catch (e) {
@@ -1069,7 +1109,12 @@ function RevisionImportacion() {
 
             {ultimaAccion && (
               <div className="flex flex-col gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2 sm:flex-row sm:items-center sm:justify-between dark:border-blue-500/30 dark:bg-blue-500/10">
-                <p className="text-xs font-semibold text-blue-700 dark:text-blue-100">{ultimaAccion.texto}</p>
+                <p className="text-xs font-semibold text-blue-700 dark:text-blue-100">
+                  {ultimaAccion.texto}
+                  {acciones.length > 1 && (
+                    <span className="font-medium text-blue-600/80 dark:text-blue-200/80"> · {acciones.length} cambios en esta sesión</span>
+                  )}
+                </p>
                 <div className="flex shrink-0 gap-2">
                   <button
                     type="button"
@@ -1078,9 +1123,19 @@ function RevisionImportacion() {
                     className="inline-flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-50 disabled:opacity-60"
                   >
                     <FiRotateCcw size={12} className={deshaciendo ? "animate-spin" : ""} />
-                    {deshaciendo ? "Deshaciendo..." : "Deshacer"}
+                    {deshaciendo ? "Deshaciendo…" : acciones.length > 1 ? "Deshacer último" : "Deshacer"}
                   </button>
-                  <button type="button" onClick={() => setUltimaAccion(null)} aria-label="Cerrar aviso" className="rounded-md px-2 py-1.5 text-blue-700 hover:bg-blue-100 dark:text-blue-100 dark:hover:bg-white/10">
+                  {acciones.length > 1 && (
+                    <button
+                      type="button"
+                      disabled={deshaciendo}
+                      onClick={() => void deshacer({ lotes: acciones.map((a) => a.lote) })}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-50 disabled:opacity-60"
+                    >
+                      Deshacer todos ({acciones.length})
+                    </button>
+                  )}
+                  <button type="button" onClick={() => guardarAcciones([])} aria-label="Cerrar aviso" className="rounded-md px-2 py-1.5 text-blue-700 hover:bg-blue-100 dark:text-blue-100 dark:hover:bg-white/10">
                     <FiX size={14} />
                   </button>
                 </div>
@@ -1113,7 +1168,7 @@ function RevisionImportacion() {
                     }`}
                   >
                     <FiCheckCircle size={12} />
-                    {autoLoading ? "Resolviendo..." : autoConfirm ? `Confirmar (${resumen.auto_resolubles})` : "Resolver automáticamente"}
+                    {autoLoading ? "Resolviendo…" : autoConfirm ? `Confirmar (${resumen.auto_resolubles})` : "Resolver automáticamente"}
                   </button>
                   <button
                     type="button"
@@ -1816,7 +1871,7 @@ function RevisionImportacion() {
                                       setNotas((prev) => (t ? prev.map((n, j) => (j === i ? t : n)) : prev.filter((_, j) => j !== i)));
                                       setNotaEditando(null);
                                     }}
-                                    className="rounded-md bg-blue-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-blue-700"
+                                    className="rounded-md bg-[color:var(--action)] px-2 py-1 text-[11px] font-bold text-white hover:bg-[color:var(--action-hover)]"
                                   >
                                     Guardar
                                   </button>
@@ -1915,7 +1970,7 @@ function RevisionImportacion() {
                     <button
                       type="button"
                       disabled={actionLoading}
-                      onClick={() => void enviarAccion("DESCARTAR")}
+                      onClick={() => setConfirmarDescarte(true)}
                       className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50 dark:!bg-red-950 dark:!text-red-100"
                     >
                       <FiTrash2 size={13} /> Descartar
@@ -1928,7 +1983,7 @@ function RevisionImportacion() {
                         title={`Hoy: ${seleccionado.egresado_estado}. Queda Pendiente con esta derivación.`}
                         className="ccr-control-button ccr-control-button-primary inline-flex items-center gap-2 px-4 py-2 text-xs disabled:opacity-50"
                       >
-                        <FiLogIn size={13} /> {actionLoading ? "Guardando..." : "Volver a lista"}
+                        <FiLogIn size={13} /> {actionLoading ? "Guardando…" : "Volver a lista"}
                       </button>
                     ) : (
                       <button
@@ -1937,7 +1992,7 @@ function RevisionImportacion() {
                         onClick={() => void enviarAccion("COMPLETAR")}
                         className="ccr-control-button ccr-control-button-primary px-4 py-2 text-xs disabled:opacity-50"
                       >
-                        {actionLoading ? "Guardando..." : "Completar y crear ficha"}
+                        {actionLoading ? "Guardando…" : "Completar y crear ficha"}
                       </button>
                     )}
                   </>
@@ -1970,6 +2025,20 @@ function RevisionImportacion() {
           onRefresh={() => void cargarRevision()}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={confirmarDescarte}
+        title="Descartar observación"
+        message={`Se descartará la observación de ${seleccionado?.paciente_nombre || seleccionado?.nombre || "este paciente"}. Puedes deshacerlo después.`}
+        confirmLabel="Descartar"
+        variant="warning"
+        loading={actionLoading}
+        onConfirm={() => {
+          setConfirmarDescarte(false);
+          void enviarAccion("DESCARTAR");
+        }}
+        onCancel={() => setConfirmarDescarte(false)}
+      />
 
       <AdministrarDiagnosticos
         abierto={administrarDiagnosticos}

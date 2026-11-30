@@ -111,7 +111,7 @@ export default function ConfirmDialog({
                           : `rounded-xl px-4 py-2.5 text-[13px] font-semibold transition disabled:opacity-50 ${btnMap[variant]}`
                       }
                     >
-                      {loading ? "Procesando..." : confirmLabel}
+                      {loading ? "Procesando…" : confirmLabel}
                     </button>
                   </div>
                 </motion.div>
