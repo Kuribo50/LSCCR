@@ -168,7 +168,7 @@ export default function ActividadesGrupalesModal({
       <Modal className="w-full max-w-3xl">
         <Dialog
           aria-label={titulo}
-          className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+          className="ccr-glass flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
         >
           <header className="border-b border-slate-200 px-6 pt-4 dark:border-ink-black-600">
             <div className="flex items-center justify-between gap-3 pb-3">

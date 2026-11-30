@@ -90,7 +90,7 @@ export default function AdministrarLugares({
       <Modal className="w-full max-w-lg">
         <Dialog
           aria-label="Administrar lugares"
-          className="flex max-h-[80vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+          className="ccr-glass flex max-h-[80vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
         >
           <header className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-ink-black-700">
             <div>

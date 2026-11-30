@@ -270,7 +270,7 @@ export default function RegistrarContactoModal({ paciente, onClose, onSuccess, r
             initial={{ opacity: 0, scale: 0.96, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ type: "spring", stiffness: 400, damping: 32 }}
-            className="flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+            className="ccr-glass flex max-h-[92vh] w-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
           >
             <header className="flex items-start justify-between gap-4 border-b border-blue-100 bg-gradient-to-br from-[#f4f8ff] via-white to-blue-50 px-6 py-5 dark:border-ink-black-600 dark:from-ink-black-900 dark:via-ink-black-800 dark:to-ink-black-900">
               <div className="min-w-0">

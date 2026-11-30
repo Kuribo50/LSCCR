@@ -9,8 +9,8 @@
    El acento se reserva para foco, seleccion y enlaces; la accion principal es tinta. */
 :root {
   --ink: #16181b;
-  --action: #3b74e8;
-  --action-hover: #2f63d6;
+  --action: #1e3a8a;
+  --action-hover: #15296b;
   --rail: #e1e4e8;
   --brand: #2f63d6;
   --brand-hover: #2650b0;
@@ -72,8 +72,8 @@
 }
 :root.dark {
   --ink: #f2f3f5;
-  --action: #4b7fe6;
-  --action-hover: #3b6fd8;
+  --action: #2b4fa0;
+  --action-hover: #1e3a8a;
   --rail: #2a2d32;
   --brand: #5e90f1; --brand-hover: #8fb4f8; --brand-light: #172648; --brand-border: #22448d;
   --brand-focus-ring: rgba(94, 144, 241, 0.28);
@@ -440,16 +440,16 @@ h1, h2, h3, h4, h5, h6 {
    ================================================================ */
 .ccr-login-background {
   background:
-    radial-gradient(circle at 8% 12%, rgba(47, 99, 214, 0.1), transparent 30rem),
-    radial-gradient(circle at 92% 88%, rgba(16, 185, 129, 0.08), transparent 28rem),
-    var(--bg-app);
+    radial-gradient(circle at 10% 6%, rgba(47, 99, 214, 0.38), transparent 36rem),
+    radial-gradient(circle at 90% 94%, rgba(16, 185, 129, 0.34), transparent 34rem),
+    linear-gradient(135deg, #cfe0fb 0%, #e8eef6 42%, #d6f0e4 100%);
   color: var(--text-primary);
 }
 .dark .ccr-login-background {
   background:
-    radial-gradient(circle at 8% 12%, rgba(94, 144, 241, 0.12), transparent 30rem),
-    radial-gradient(circle at 92% 88%, rgba(16, 185, 129, 0.08), transparent 28rem),
-    var(--bg-app);
+    radial-gradient(circle at 10% 6%, rgba(94, 144, 241, 0.42), transparent 36rem),
+    radial-gradient(circle at 90% 94%, rgba(16, 185, 129, 0.32), transparent 34rem),
+    linear-gradient(135deg, #16305f 0%, var(--bg-app) 42%, #103527 100%);
 }
 .ccr-login-background, .ccr-login-background * { transition: background-color 150ms ease-in-out, color 150ms ease-in-out, border-color 150ms ease-in-out; }
 .ccr-login-background::before {
@@ -465,6 +465,7 @@ h1, h2, h3, h4, h5, h6 {
 .dark .ccr-login-background::before { opacity: 0.22; }
 .ccr-login-card { box-shadow: 0 24px 70px -38px rgba(22, 24, 27, 0.4), var(--shadow-lift); }
 .dark .ccr-login-card { box-shadow: 0 24px 70px -30px rgba(0, 0, 0, 0.75), var(--shadow-lift); }
+
 
 .ccr-login-orb { position: fixed; pointer-events: none; border-radius: 9999px; filter: blur(34px); display: none; opacity: 0; animation: ccr-login-float 11s ease-in-out infinite alternate; }
 .ccr-login-orb-one { left: -5rem; top: 7rem; width: 18rem; height: 18rem; background: rgba(14,165,233,0.28); }
@@ -639,3 +640,202 @@ input.ccr-control-input, select.ccr-control-input { height: 2.25rem; padding-top
 .ccr-data-table .ccr-revision-row:hover { background: var(--bg-table-hover) !important; }
 .ccr-data-table .ccr-revision-row.is-selected { background: rgba(37,99,235,0.07) !important; }
 @media (prefers-reduced-motion: reduce) { .ccr-revision-row { animation: none; } }
+
+
+/* ================================================================
+   Modales tipo glass: mismo lenguaje que el panel de accesos del login.
+   Claro: vidrio blanco esmerilado. Oscuro: vidrio ahumado (negro 55%).
+   Se aplica con la clase `ccr-glass` en la superficie de cada modal.
+   ================================================================ */
+.react-aria-ModalOverlay,
+.ccr-ficha-overlay {
+  background-color: rgba(15, 23, 42, 0.2) !important;
+}
+.dark .react-aria-ModalOverlay,
+.dark .ccr-ficha-overlay {
+  background-color: rgba(0, 0, 0, 0.4) !important;
+}
+
+.ccr-glass {
+  /* Modo claro: blanco sólido y parejo (el texto de atrás no debe transparentarse).
+     El efecto glass lo da el fondo desenfocado detrás del modal. */
+  background-color: #fff !important;
+  background-image: none !important;
+  border: 1px solid rgba(15, 23, 42, 0.06) !important;
+  box-shadow: 0 30px 80px -24px rgba(15, 23, 42, 0.35), 0 2px 6px rgba(15, 23, 42, 0.04) !important;
+}
+/* Fondo detrás de cualquier modal glass: desenfocado y apenas tintado. */
+.fixed.inset-0:has(.ccr-glass) {
+  -webkit-backdrop-filter: blur(10px) saturate(1.2);
+  backdrop-filter: blur(10px) saturate(1.2);
+  background-color: rgba(15, 23, 42, 0.18) !important;
+}
+/* Modo oscuro: fondo menos tapado para que el color de la página se cuele difuminado. */
+/* En oscuro la página es casi negra y el vidrio no tendría nada que refractar:
+   se agregan luces de la marca (azul y verde, como el fondo del login) detrás del modal. */
+.dark .fixed.inset-0:has(.ccr-glass) {
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  background-color: rgba(0, 0, 0, 0.38) !important;
+  background-image:
+    radial-gradient(ellipse 45% 55% at 22% 18%, rgba(59, 116, 232, 0.34), transparent 70%),
+    radial-gradient(ellipse 40% 50% at 82% 84%, rgba(16, 185, 129, 0.26), transparent 70%),
+    radial-gradient(ellipse 30% 35% at 78% 12%, rgba(139, 92, 246, 0.18), transparent 70%) !important;
+  background-attachment: fixed;
+}
+/* Vidrio ahumado como el panel del login: negro translúcido, brillo suave arriba y borde blanco tenue.
+   Selector reforzado: `.dark .ccr-dashboard-shell .bg-white` pinta las cajas blancas de color sólido. */
+/* Sin backdrop-filter en el modal: crearía un bloque contenedor y los desplegables con
+   position: fixed (calendario, reloj, filtros) se abrirían desplazados. El desenfoque lo pone el fondo. */
+:root.dark .ccr-glass.ccr-glass {
+  background-color: rgba(14, 16, 20, 0.72) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 38%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Controles dentro del vidrio oscuro: como las tarjetas del login (blanco 5% + borde blanco 10%). */
+.dark .ccr-glass :is(input:not([type="checkbox"], [type="radio"]), textarea, select):not(.ccr-input-plano),
+.dark .ccr-glass button:is([class*="dark:bg-ink-black-"], [class*="dark:bg-[#"], [class*="dark:bg-[var(--bg-"], [class*=" bg-white"], [class^="bg-white"]):not([class*="bg-blue-"], [class*="bg-red-"], [class*="bg-green-"], [class*="bg-amber-"]) {
+  /* Campo definido: fondo un poco más claro, borde visible y sombra interior sutil. */
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.03) !important;
+  color: #f2f3f5 !important;
+}
+.dark .ccr-glass button:is([class*="dark:bg-ink-black-"], [class*="dark:bg-[#"], [class*="dark:bg-[var(--bg-"], [class*=" bg-white"], [class^="bg-white"]):not([class*="bg-blue-"], [class*="bg-red-"], [class*="bg-green-"], [class*="bg-amber-"]):hover {
+  background-color: rgba(255, 255, 255, 0.11) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
+/* Foco y campo abierto: borde azul vivo con halo, ligado al botón principal. */
+.dark .ccr-glass :is(input:not([type="checkbox"], [type="radio"]), textarea, select):not(.ccr-input-plano):focus,
+.dark .ccr-glass button[aria-expanded="true"]:is([class*="dark:bg-ink-black-"], [class*="dark:bg-[#"], [class*=" bg-white"], [class^="bg-white"]) {
+  background-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(96, 165, 250, 0.85) !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.28) !important;
+}
+.dark .ccr-glass :is(input, textarea)::placeholder { color: rgba(255, 255, 255, 0.42) !important; }
+
+/* Botones en el vidrio oscuro: colores sólidos y planos, sin degradado ni resplandor. */
+.dark .ccr-glass :is(.ccr-button-refresh, .ccr-control-button-primary, button[class*="bg-blue-500"], button[class*="bg-blue-600"]):not([class*="bg-blue-500/"], [class*="bg-blue-600/"], .ccr-flotante *, [style*="position: fixed"] *) {
+  background: #2563eb !important;
+  color: #fff !important;
+  border: 1px solid transparent !important;
+  box-shadow: none !important;
+}
+.dark .ccr-glass :is(.ccr-button-refresh, .ccr-control-button-primary, button[class*="bg-blue-500"], button[class*="bg-blue-600"]):not([class*="bg-blue-500/"], [class*="bg-blue-600/"], .ccr-flotante *, [style*="position: fixed"] *):hover:not(:disabled) {
+  background: #1d4ed8 !important;
+  box-shadow: none !important;
+}
+/* Cancelar y acciones destructivas: rojo vivo. */
+.dark .ccr-glass .ccr-button-cancel,
+.dark .ccr-glass button:is([class*="text-red-6"], [class*="text-red-7"]):not([class*=" bg-red-5"], [class*=" bg-red-6"], [class^="bg-red-"]) {
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: #ff7a7a !important;
+  border: 1px solid rgba(248, 113, 113, 0.6) !important;
+}
+.dark .ccr-glass .ccr-button-cancel:focus-visible {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.3) !important;
+}
+.dark .ccr-glass .ccr-button-cancel:hover:not(:disabled),
+.dark .ccr-glass button:is([class*="text-red-6"], [class*="text-red-7"]):not([class*=" bg-red-5"], [class*=" bg-red-6"], [class^="bg-red-"]):hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.26) !important;
+  color: #ffa3a3 !important;
+  border-color: rgba(248, 113, 113, 0.85) !important;
+}
+.dark .ccr-glass :is(button[class*=" bg-red-5"], button[class*=" bg-red-6"], button[class^="bg-red-5"], button[class^="bg-red-6"]) {
+  background: #dc2626 !important;
+  color: #fff !important;
+  box-shadow: none !important;
+}
+.dark .ccr-glass :is(button[class*=" bg-red-5"], button[class*=" bg-red-6"], button[class^="bg-red-5"], button[class^="bg-red-6"]):hover:not(:disabled) {
+  background: #b91c1c !important;
+}
+/* Indicadores de selección (pestañas, segmentos): blanco 12%, como el acceso elegido del login. */
+.dark .ccr-glass span:is([class*="dark:bg-ink-black-6"], [class*="dark:bg-ink-black-7"]) {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
+}
+/* Desplegables que flotan sobre el vidrio oscuro: vidrio más denso para que se lean. */
+.dark .ccr-glass :is(.ccr-flotante, [style*="position: fixed"]) {
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  backdrop-filter: blur(24px) saturate(1.5);
+  background-color: rgba(18, 20, 25, 0.92) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Secciones internas opacas (encabezados, pies, tarjetas) pasan a vidrio.
+   Inputs, selects y botones conservan su fondo para que se lean bien. */
+.ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-white"],
+.ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-slate-50"],
+.ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-gray-50"],
+.ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-blue-50"] {
+  background-color: transparent !important;
+}
+.ccr-glass :is(div, header, footer, section, aside):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-gradient"] {
+  background-image: none !important;
+  background-color: transparent !important;
+}
+.ccr-glass :is(.border-slate-200, .border-slate-100, .border-gray-200, .border-blue-100) {
+  border-color: rgba(15, 23, 42, 0.09) !important;
+}
+.dark .ccr-glass :is(.border-slate-200, .border-slate-100, .border-gray-200, .border-blue-100) {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.dark .ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="dark:bg-ink-black-"],
+.dark .ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="dark:bg-[#"],
+.dark .ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="dark:!bg-[#"],
+.dark .ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="dark:bg-[var(--bg-"],
+.dark .ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-white"],
+.dark .ccr-glass :is(div, header, footer, section, aside, form, nav, ul, li, article, label):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-slate-50"] {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+/* Encabezados con degradado y columnas laterales: transparentes, sin "cajas" grises. */
+.dark .ccr-glass :is(div, header, footer, section, aside):not(.absolute, .fixed, .ccr-flotante, [style*="position"])[class*="bg-gradient"],
+.dark .ccr-glass :is(header, footer, aside):not(.absolute, .fixed, .ccr-flotante, [style*="position"]) {
+  background-color: transparent !important;
+  background-image: none !important;
+}
+.dark .ccr-glass :is([class*="dark:border-ink-black-"], [class*="dark:border-[#"], [class*="dark:!border-[#"], [class*="dark:border-[var(--"]) {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+/* Modal de edición de paciente: sus reglas propias fijan fondos opacos. */
+.ccr-glass .ccr-edit-patient-modal-body { background: transparent !important; }
+.ccr-glass .ccr-edit-patient-modal-header,
+.ccr-glass .ccr-edit-patient-modal-footer { background: #fff !important; border-color: rgba(15, 23, 42, 0.09) !important; }
+.dark .ccr-glass .ccr-edit-patient-modal-header,
+.dark .ccr-glass .ccr-edit-patient-modal-footer { background: rgba(255, 255, 255, 0.04) !important; border-color: rgba(255, 255, 255, 0.1) !important; }
+
+/* Al imprimir (ficha), papel blanco sin transparencias. */
+@media print {
+  .ccr-glass, .dark .ccr-glass {
+    background: #fff !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none !important;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ccr-glass { background-color: rgba(255, 255, 255, 0.96) !important; }
+  .dark .ccr-glass { background-color: rgba(18, 19, 22, 0.97) !important; }
+}
+
+/* ================================================================
+   Paneles laterales (Agenda: sin cerrar, confirmaciones).
+   react-aria marca data-entering / data-exiting y espera a que termine la animación.
+   ================================================================ */
+@keyframes ccr-panel-fondo { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ccr-panel-entrar {
+  from { transform: translate3d(calc(100% + 1.5rem), 0, 0); opacity: 0.4; }
+  to { transform: translate3d(0, 0, 0); opacity: 1; }
+}
+.ccr-panel-overlay[data-entering] { animation: ccr-panel-fondo 220ms ease-out; }
+.ccr-panel-overlay[data-exiting] { animation: ccr-panel-fondo 200ms ease-in reverse forwards; }
+.ccr-panel-lateral[data-entering] { animation: ccr-panel-entrar 360ms cubic-bezier(0.22, 1, 0.36, 1); }
+.ccr-panel-lateral[data-exiting] { animation: ccr-panel-entrar 220ms cubic-bezier(0.4, 0, 1, 1) reverse forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .ccr-panel-lateral[data-entering],
+  .ccr-panel-lateral[data-exiting] { animation-name: ccr-panel-fondo; }
+}

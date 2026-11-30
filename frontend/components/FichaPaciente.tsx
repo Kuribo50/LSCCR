@@ -417,7 +417,7 @@ export default function FichaPaciente({
           initial={{ opacity: 0, scale: 0.96, y: 16 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ type: "spring", stiffness: 380, damping: 32 }}
-          className="ccr-ficha-printable flex h-[min(92vh,900px)] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.5)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800">
+          className="ccr-glass ccr-ficha-printable flex h-[min(92vh,900px)] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_24px_60px_-28px_rgba(15,23,42,0.5)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800">
         {/* ----- Cabecera ----- */}
         <header className="shrink-0 border-b border-slate-200 bg-gradient-to-br from-[#f4f8ff] via-white to-white px-6 py-5 dark:border-ink-black-600 dark:from-ink-black-900/60 dark:via-ink-black-800 dark:to-ink-black-800">
           <div className="flex items-start justify-between gap-4">

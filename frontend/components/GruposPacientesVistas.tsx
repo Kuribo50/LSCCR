@@ -1073,7 +1073,7 @@ export function GrupoModal({
       <Modal className="w-full max-w-3xl">
         <Dialog
           aria-label={grupo ? "Editar grupo" : "Nuevo grupo"}
-          className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+          className="ccr-glass flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
         >
           <header className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-ink-black-600">
             <div className="min-w-0">

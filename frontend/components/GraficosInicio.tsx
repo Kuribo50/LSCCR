@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -13,8 +13,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api } from "@/lib/api";
-import { unwrapResults } from "@/lib/swr";
+import { unwrapResults, useAPI } from "@/lib/swr";
 import type { Categoria, Paciente, PaginatedResponse } from "@/lib/types";
 import { CATEGORIA_LABELS } from "@/lib/types";
 import { TONO_CATEGORIA } from "./AgendaGrid";
@@ -100,26 +99,13 @@ function TooltipCaja({
 }
 
 export default function GraficosInicio() {
-  const [pendientes, setPendientes] = useState<Paciente[]>([]);
-  const [serie, setSerie] = useState<MesSerie[]>([]);
-  const [cargando, setCargando] = useState(true);
   const anio = new Date().getFullYear();
-
-  useEffect(() => {
-    let activo = true;
-    Promise.allSettled([
-      api.get<Paciente[] | PaginatedResponse<Paciente>>("/pacientes/?estado=PENDIENTE"),
-      api.get<{ meses: MesSerie[] }>(`/reportes/serie-mensual/?anio=${anio}`),
-    ]).then(([pac, ser]) => {
-      if (!activo) return;
-      if (pac.status === "fulfilled") setPendientes(unwrapResults(pac.value));
-      if (ser.status === "fulfilled") setSerie(ser.value.meses ?? []);
-      setCargando(false);
-    });
-    return () => {
-      activo = false;
-    };
-  }, [anio]);
+  // SWR lee de la cache precargada en el login (aparece al instante) y dedup.
+  const { data: pacData, isLoading: cargandoPac } = useAPI<Paciente[] | PaginatedResponse<Paciente>>("/pacientes/?estado=PENDIENTE");
+  const { data: serData, isLoading: cargandoSer } = useAPI<{ meses: MesSerie[] }>(`/reportes/serie-mensual/?anio=${anio}`);
+  const pendientes = useMemo(() => unwrapResults(pacData), [pacData]);
+  const serie = useMemo<MesSerie[]>(() => serData?.meses ?? [], [serData]);
+  const cargando = cargandoPac || cargandoSer;
 
   const porCategoria = useMemo(() => {
     const conteo = new Map<Categoria, number>();

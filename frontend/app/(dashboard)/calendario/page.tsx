@@ -17,6 +17,9 @@ import { useToast } from "@/lib/toast-context";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/lib/auth-context";
 import { motion, AnimatePresence } from "framer-motion";
+import { BotonConfirmaciones, BotonSinCerrar, PanelConfirmaciones, PanelSinCerrar } from "@/components/AgendaSeguimiento";
+import { botonAviso, botonPeligro, botonPrimario, botonSecundario } from "@/lib/botones";
+import { citaConfirmada, citasDelDia, citasSinCerrar, intentoSinConfirmar, siguienteDiaHabil } from "@/lib/agenda";
 
 // Heavy modals / slide-overs not visible on initial render — lazy-loaded.
 const ProximaAtencionModal = dynamic(() => import("@/components/ProximaAtencionModal"), {
@@ -34,7 +37,6 @@ import {
   FiCheckCircle,
   FiChevronLeft,
   FiChevronRight,
-  FiEdit3,
   FiEye,
   FiMoreHorizontal,
   FiRefreshCw,
@@ -44,6 +46,13 @@ import {
   FiSearch,
   FiChevronDown,
   FiUsers,
+  FiCheck,
+  FiX,
+  FiClock,
+  FiPhone,
+  FiPhoneMissed,
+  FiFileText,
+  FiArrowRight,
 } from "react-icons/fi";
 import { capitalizarInicial, normalizeRut, normalizeSearchText, nombreLegible, toDateKey } from "@/lib/utils";
 
@@ -158,6 +167,12 @@ export default function CalendarioPage() {
   const [agendarAbierto, setAgendarAbierto] = useState(false);
   // Actividades grupales: `null` cerrado; `{}` lista; `{ id }` detalle de una actividad.
   const [grupoAbierto, setGrupoAbierto] = useState<{ id?: number } | null>(null);
+  // Cierre en lote de citas pasadas: lista a confirmar y si esta en curso.
+  const [cerrarTodas, setCerrarTodas] = useState<Paciente[] | null>(null);
+  const [cerrandoTodas, setCerrandoTodas] = useState(false);
+  const [sinCerrarAbierto, setSinCerrarAbierto] = useState(false);
+  const [confirmacionesAbierto, setConfirmacionesAbierto] = useState(false);
+  const [ahora] = useState(() => new Date());
 
   const traer = useCallback(async () => {
     if (!user) return;
@@ -332,6 +347,61 @@ export default function CalendarioPage() {
     }
   }
 
+  // Marca como "asistió" varias citas pasadas; sigue con las demás si una falla.
+  async function handleTodasAsistieron() {
+    if (!cerrarTodas?.length) return;
+    setCerrandoTodas(true);
+    let fallidas = 0;
+    for (const p of cerrarTodas) {
+      try {
+        await api.post<Paciente>(`/pacientes/${p.id}/registrar-asistencia/`, {
+          fecha_programada: p.proxima_atencion,
+          observacion: "Paciente asistió a atención programada (cierre en lote).",
+        });
+      } catch {
+        fallidas += 1;
+      }
+    }
+    const registradas = cerrarTodas.length - fallidas;
+    setCerrarTodas(null);
+    setCerrandoTodas(false);
+    if (registradas) toast.success(`${registradas} asistencia${registradas !== 1 ? "s" : ""} registrada${registradas !== 1 ? "s" : ""}.`);
+    if (fallidas) toast.error(`${fallidas} cita${fallidas !== 1 ? "s" : ""} no se pudo${fallidas !== 1 ? "ieron" : ""} cerrar. Revísala${fallidas !== 1 ? "s" : ""} una a una.`);
+    await cargar();
+  }
+
+  // Llamado de confirmación de la cita. A un paciente aún en lista que no contesta se le
+  // registra "Otro" con nota: un recordatorio sin respuesta no debe sumar intentos ni
+  // moverlo a rescate o egreso.
+  async function handleConfirmacion(paciente: Paciente, confirmo: boolean) {
+    if (!paciente.proxima_atencion) return;
+    const cita = formatDateTime(paciente.proxima_atencion);
+    const enLista = paciente.estado !== "INGRESADO";
+    const datos = confirmo
+      ? { resultado: "CONTESTA_CONFIRMADO", fecha_atencion: paciente.proxima_atencion, notas: `Confirma asistencia a la cita del ${cita}.` }
+      : enLista
+        ? { resultado: "OTRO", notas: `No contesta el llamado de confirmación de la cita del ${cita}.` }
+        : { resultado: "NO_CONTESTA", notas: `Llamado de confirmación de la cita del ${cita}.` };
+    setAccionEnCurso(`confirmacion-${paciente.id}`);
+    try {
+      const actualizado = await api.post<Paciente>(`/pacientes/${paciente.id}/registrar-llamado/`, datos);
+      actualizarPaciente(actualizado);
+      if (confirmo) toast.success("Cita confirmada.");
+      else toast.info("Llamado sin respuesta registrado.");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "No se pudo registrar el llamado."));
+    } finally {
+      setAccionEnCurso("");
+    }
+  }
+
+  const sinCerrar = useMemo(() => citasSinCerrar(pacientesFiltrados, ahora), [pacientesFiltrados, ahora]);
+  const diaConfirmar = useMemo(() => siguienteDiaHabil(ahora), [ahora]);
+  const porConfirmar = useMemo(
+    () => citasDelDia(pacientesFiltrados, toDateKey(diaConfirmar)),
+    [pacientesFiltrados, diaConfirmar],
+  );
+
   const hoyKey = toDateKey(new Date());
   const semana = useMemo(() => {
     const base = fromDateKey(fechaSeleccionada);
@@ -466,6 +536,8 @@ export default function CalendarioPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <BotonConfirmaciones citas={porConfirmar} onClick={() => setConfirmacionesAbierto(true)} />
+            <BotonSinCerrar total={sinCerrar.length} onClick={() => setSinCerrarAbierto(true)} />
             <MultiSelectProfesionales
               opciones={profesionales}
               seleccion={profesionalesFiltro}
@@ -791,6 +863,51 @@ export default function CalendarioPage() {
         onCancel={() => setEliminandoCita(null)}
       />
 
+      <PanelConfirmaciones
+        abierto={confirmacionesAbierto}
+        onClose={() => setConfirmacionesAbierto(false)}
+        dia={diaConfirmar}
+        citas={porConfirmar}
+        puedeGestionar={puedeGestionarAgenda}
+        accionEnCurso={accionEnCurso}
+        onConfirmo={(p) => void handleConfirmacion(p, true)}
+        onNoContesta={(p) => void handleConfirmacion(p, false)}
+        onReagendar={setProgramando}
+        onFicha={(p) => {
+          setConfirmacionesAbierto(false);
+          setFichaPaciente(p);
+        }}
+      />
+
+      <PanelSinCerrar
+        abierto={sinCerrarAbierto}
+        onClose={() => setSinCerrarAbierto(false)}
+        citas={sinCerrar}
+        puedeGestionar={puedeGestionarAgenda}
+        accionEnCurso={accionEnCurso}
+        cerrandoTodas={cerrandoTodas}
+        onAsistio={(p) => void handleAsistencia(p)}
+        onNoAsistio={setInasistenciaAgenda}
+        onReagendar={setProgramando}
+        onFicha={(p) => {
+          setSinCerrarAbierto(false);
+          setFichaPaciente(p);
+        }}
+        onTodasAsistieron={setCerrarTodas}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(cerrarTodas)}
+        title="Registrar asistencia a todas"
+        message={`Se registrará que ${cerrarTodas?.length ?? 0} paciente${cerrarTodas?.length !== 1 ? "s" : ""} asistieron a su cita pasada. Si alguno no vino, márcalo antes como «No asistió».`}
+        confirmLabel="Registrar asistencias"
+        cancelLabel="Cancelar"
+        variant="primary"
+        loading={cerrandoTodas}
+        onConfirm={() => void handleTodasAsistieron()}
+        onCancel={() => setCerrarTodas(null)}
+      />
+
       {grupoAbierto && user && (
         <ActividadesGrupalesModal
           usuario={user}
@@ -923,96 +1040,208 @@ function GestionarCitaModal({
   onFicha: () => void;
 }) {
   const disabled = accionEnCurso.endsWith(`-${paciente.id}`);
+  const registrando = accionEnCurso === `asistencia-${paciente.id}`;
+  const [ahora] = useState(() => Date.now());
+  const responsable = paciente.responsable_nombre || paciente.kine_asignado_nombre || "Sin responsable";
+  const categoria = paciente.categoria_label ?? CATEGORIA_LABELS[paciente.categoria] ?? "Sin categoría";
+  const fecha = paciente.proxima_atencion ? formatDay(dateKeyFromDateTime(paciente.proxima_atencion)) : "Sin fecha";
+  const pasada = paciente.proxima_atencion ? new Date(paciente.proxima_atencion).getTime() < ahora : false;
+  const telefono = paciente.telefono || paciente.telefono_recados;
+  const confirmada = citaConfirmada(paciente);
+  const sinRespuesta = intentoSinConfirmar(paciente);
+  const inasistencias = paciente.n_inasistencias ?? paciente.inasistencias_count ?? 0;
+
+  const etiqueta = "text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500 dark:text-ink-black-300";
+  const valor = "mt-1 text-sm font-semibold text-slate-900 dark:text-white";
+  const chip = "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold";
 
   return (
     <ModalOverlay
       isOpen
-      onOpenChange={(open) => { if (!open) onClose(); }}
+      onOpenChange={(open) => { if (!open && !disabled) onClose(); }}
       className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
     >
       <Modal className="w-full max-w-xl">
-        <Dialog aria-label="Gestionar cita" className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none">
-        <div className="border-b border-slate-200 px-5 py-4">
-                    <h3 className="text-lg font-bold text-slate-950">Gestionar cita</h3>
-          <p className="mt-1 text-xs font-semibold text-slate-500">
-            {paciente.nombre} · {formatDateTime(paciente.proxima_atencion)}
-          </p>
-        </div>
+        <Dialog aria-label="Gestionar cita" className="ccr-glass w-full overflow-hidden rounded-2xl border border-slate-200 bg-white outline-none">
+          {/* Encabezado: paciente */}
+          <div className="flex items-start justify-between gap-4 px-6 pb-4 pt-6">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-blue-600 dark:text-blue-300">Gestionar cita</p>
+              <h3 className="mt-1 truncate text-xl font-bold tracking-tight text-slate-950 dark:text-white" title={paciente.nombre}>
+                {nombreLegible(paciente.nombre)}
+              </h3>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] font-medium text-slate-500 dark:text-ink-black-300">
+                <span className="tabular-nums">{formatearRut(paciente.rut)}</span>
+                {paciente.edad ? (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-slate-700 dark:text-ink-black-100">{paciente.edad} años</span>
+                  </>
+                ) : null}
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span aria-hidden="true" className={`h-2 w-2 rounded-full ${TONO_CATEGORIA[paciente.categoria]?.dot ?? "bg-slate-400"}`} />
+                  {categoria}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={disabled}
+              aria-label="Cerrar"
+              className="-mr-2 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 outline-none transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:opacity-50 dark:text-ink-black-300 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <FiX size={18} />
+            </button>
+          </div>
 
-        <div className="space-y-4 p-5">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-            <p className="break-words text-sm font-black text-slate-950">{paciente.nombre}</p>
-            <p className="mt-1 text-xs font-semibold text-slate-500">
-              Kine: {paciente.responsable_nombre || paciente.kine_asignado_nombre || "Sin responsable"}
-            </p>
-            <p className="mt-1 text-xs font-semibold text-slate-500">Hora: {formatTime(paciente.proxima_atencion)}</p>
+          {/* Datos de la cita */}
+          <div className="px-6">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl border border-slate-200 p-4 dark:border-white/10">
+              <div className="col-span-2 flex items-start justify-between gap-3">
+                <div>
+                  <dt className={etiqueta}>Fecha y hora</dt>
+                  <dd className="mt-1 text-base font-bold text-slate-950 dark:text-white">
+                    {fecha} · <span className="tabular-nums">{formatTime(paciente.proxima_atencion)}</span>
+                  </dd>
+                </div>
+                {pasada && (
+                  <span className={`${chip} mt-0.5 shrink-0 bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}>
+                    <FiClock size={12} aria-hidden="true" />
+                    Sin cerrar
+                  </span>
+                )}
+              </div>
+              <div>
+                <dt className={etiqueta}>Profesional</dt>
+                <dd className={valor}>{responsable}</dd>
+              </div>
+              <div>
+                <dt className={etiqueta}>Confirmación</dt>
+                <dd className="mt-1">
+                  {confirmada ? (
+                    <span className={`${chip} bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200`}>
+                      <FiCheck size={12} aria-hidden="true" />
+                      Confirmada
+                    </span>
+                  ) : sinRespuesta ? (
+                    <span className={`${chip} bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200`}>
+                      <FiPhoneMissed size={12} aria-hidden="true" />
+                      No contestó
+                    </span>
+                  ) : (
+                    <span className={`${chip} bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-ink-black-200`}>Sin confirmar</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className={etiqueta}>Teléfono</dt>
+                <dd className={valor}>
+                  {telefono ? (
+                    <a href={`tel:${telefono.replace(/\s/g, "")}`} className="inline-flex items-center gap-1.5 tabular-nums text-blue-700 hover:underline dark:text-blue-300">
+                      <FiPhone size={13} aria-hidden="true" />
+                      {telefono}
+                    </a>
+                  ) : (
+                    <span className="text-slate-400 dark:text-ink-black-300">Sin teléfono</span>
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className={etiqueta}>Inasistencias</dt>
+                <dd className={valor}>
+                  <span className={inasistencias >= 2 ? "text-red-600 dark:text-red-400" : ""}>{inasistencias}</span>
+                  {paciente.riesgo_nivel && paciente.riesgo_nivel !== "BAJO" && (
+                    <span className="ml-2 text-xs font-semibold text-red-600 dark:text-red-400">Riesgo {String(paciente.riesgo_nivel).toLowerCase()}</span>
+                  )}
+                </dd>
+              </div>
+              {paciente.diagnostico && (
+                <div className="col-span-2">
+                  <dt className={etiqueta}>Diagnóstico</dt>
+                  <dd className="mt-1 line-clamp-2 text-sm font-medium text-slate-700 dark:text-ink-black-100" title={paciente.diagnostico}>
+                    {paciente.diagnostico}
+                  </dd>
+                </div>
+              )}
+            </dl>
           </div>
 
           {puedeGestionar ? (
-            <div className="grid gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => void onAsistencia()}
-                disabled={disabled}
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 py-3 text-xs font-bold text-green-800 transition hover:bg-green-100 disabled:opacity-50"
-              >
-                <FiCheckCircle size={15} />
-                Llegó / asistió
-              </button>
-              <button
-                type="button"
-                onClick={onInasistencia}
-                disabled={disabled}
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-xs font-bold text-amber-800 transition hover:bg-amber-100 disabled:opacity-50"
-              >
-                <FiXCircle size={15} />
-                No asistió
-              </button>
-              <button
-                type="button"
-                onClick={onReagendar}
-                disabled={disabled}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-500 px-3 py-3 text-xs font-bold text-white transition hover:bg-blue-600 disabled:opacity-50"
-              >
-                <FiEdit3 size={15} />
-                Reagendar
-              </button>
-              <button
-                type="button"
-                onClick={onEliminar}
-                disabled={disabled}
-                className="inline-flex items-center justify-center gap-2 rounded-md border border-red-200 bg-white px-3 py-3 text-xs font-bold text-red-700 transition hover:bg-red-50 disabled:opacity-50"
-              >
-                <FiTrash2 size={15} />
-                Eliminar cita
-              </button>
+            /* Decisión principal: la asistencia */
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-5">
+              <p className="text-sm font-semibold text-slate-700 dark:text-ink-black-100">
+                {pasada ? "¿El paciente vino?" : "Resultado de la cita"}
+              </p>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void onAsistencia()}
+                  disabled={disabled}
+                  className={`${botonPrimario} h-9 px-3.5`}
+                >
+                  {registrando ? <FiRefreshCw size={14} className="animate-spin" aria-hidden="true" /> : <FiCheck size={14} aria-hidden="true" />}
+                  Asistió
+                </button>
+                <button
+                  type="button"
+                  onClick={onInasistencia}
+                  disabled={disabled}
+                  className={`${botonAviso} h-9 px-3.5`}
+                >
+                  <FiX size={14} aria-hidden="true" />
+                  No asistió
+                </button>
+              </div>
             </div>
           ) : (
-            <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-xs font-semibold text-slate-600">
-              No tienes permisos para modificar esta cita.
-            </p>
+            <div className="px-6 py-5">
+              <p className="rounded-xl bg-slate-100 px-4 py-3 text-sm font-medium text-slate-600 dark:bg-white/5 dark:text-ink-black-200">
+                Solo su profesional puede modificar esta cita.
+              </p>
+            </div>
           )}
-        </div>
 
-        <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50 px-5 py-4">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={disabled}
-            className="ccr-control-button px-4 py-2 text-xs disabled:opacity-50"
-          >
-            Cerrar
-          </button>
-          <button
-            type="button"
-            onClick={onFicha}
-            disabled={disabled}
-            className="inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold text-slate-800 transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <FiEye size={14} />
-            Ver ficha operativa
-          </button>
-        </div>
+          {/* Pie: ficha a la izquierda; acciones sobre la cita a la derecha */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-6 py-4 dark:border-white/10">
+            <button
+              type="button"
+              onClick={onFicha}
+              disabled={disabled}
+              className="group -ml-2 inline-flex h-9 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-slate-600 outline-none transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:ring-2 focus-visible:ring-slate-950/20 disabled:opacity-50 dark:text-ink-black-200 dark:hover:bg-white/10 dark:hover:text-white"
+            >
+              <FiFileText size={15} aria-hidden="true" />
+              Ver ficha
+              <FiArrowRight size={14} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+            </button>
+            {puedeGestionar ? (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={onEliminar}
+                  disabled={disabled}
+                  className={`${botonPeligro} h-9 px-3.5`}
+                >
+                  <FiTrash2 size={14} aria-hidden="true" />
+                  Eliminar
+                </button>
+                <button
+                  type="button"
+                  onClick={onReagendar}
+                  disabled={disabled}
+                  className={`${botonSecundario} h-9 px-3.5`}
+                >
+                  <FiCalendar size={14} aria-hidden="true" />
+                  Reagendar
+                </button>
+              </div>
+            ) : (
+              <button type="button" onClick={onClose} className="ccr-button-cancel h-9 px-4 text-sm">
+                Cerrar
+              </button>
+            )}
+          </div>
         </Dialog>
       </Modal>
     </ModalOverlay>
@@ -1040,17 +1269,17 @@ function InasistenciaAgendaModal({
       className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
     >
       <Modal className="w-full max-w-lg">
-        <Dialog aria-label="Registrar inasistencia" className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none">
+        <Dialog aria-label="Registrar inasistencia" className="ccr-glass w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none">
         <div className="border-b border-slate-200 px-5 py-4">
-                    <h3 className="text-lg font-bold text-slate-950">Registrar inasistencia</h3>
-          <p className="mt-1 text-xs font-semibold text-slate-500">
+                    <h3 className="text-lg font-bold text-slate-950 dark:text-white">Registrar inasistencia</h3>
+          <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-ink-black-300">
             {paciente.nombre} · {formatDateTime(paciente.proxima_atencion)}
           </p>
         </div>
 
         <div className="space-y-4 p-5">
           <label className="block">
-            <span className="text-sm font-bold text-slate-800">Motivo u observación</span>
+            <span className="text-sm font-bold text-slate-800 dark:text-ink-black-100">Motivo u observación</span>
             <textarea
               value={motivo}
               onChange={(e) => setMotivo(e.target.value)}
@@ -1061,7 +1290,7 @@ function InasistenciaAgendaModal({
             <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Recomendado para dejar trazabilidad operativa.</span>
           </label>
 
-          <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-700">
+          <label className="flex items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 text-sm font-semibold text-slate-700 dark:text-ink-black-200">
             <input
               type="checkbox"
               checked={justificada}
@@ -1149,7 +1378,7 @@ function AgendarDialog({
       <Modal className="w-full max-w-[640px] outline-none">
         <Dialog
           aria-label="Agendar atención"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+          className="ccr-glass overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
         >
           <div className="border-b border-slate-200 px-5 pb-4 pt-5 dark:border-ink-black-600">
             <h3 className="text-lg font-bold text-slate-950 dark:text-white">Agendar atención</h3>

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion } from "framer-motion";
 import { Modal, ModalOverlay, Dialog } from "react-aria-components";
-import { FiAlertTriangle, FiTrash2 } from "react-icons/fi";
+import { FiAlertTriangle, FiCheckCircle, FiTrash2 } from "react-icons/fi";
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -12,7 +12,8 @@ interface ConfirmDialogProps {
   message: string;
   confirmLabel?: string;
   cancelLabel?: string;
-  variant?: "danger" | "warning" | "info";
+  /** primary: acción afirmativa con los azules del proyecto (no destructiva). */
+  variant?: "danger" | "warning" | "info" | "primary";
   loading?: boolean;
 }
 
@@ -31,19 +32,25 @@ export default function ConfirmDialog({
     danger: FiTrash2,
     warning: FiAlertTriangle,
     info: FiAlertTriangle,
+    primary: FiCheckCircle,
   };
 
   const iconColorMap = {
     danger: "text-red-600 bg-red-100 dark:bg-red-400/10 dark:text-red-200",
     warning: "text-amber-600 bg-amber-100 dark:bg-amber-400/10 dark:text-amber-200",
     info: "text-blue-600 bg-blue-50 dark:bg-blue-400/10 dark:text-blue-200",
+    // bg-blue-100: dentro de .ccr-glass las cajas bg-blue-50 se vuelven transparentes.
+    primary: "text-blue-600 bg-blue-100 dark:bg-blue-400/10 dark:text-blue-200",
   };
 
   const btnMap = {
     danger: "bg-red-600 hover:bg-red-700 text-white",
     warning: "bg-amber-600 hover:bg-amber-700 text-white",
     info: "bg-blue-500 hover:bg-blue-600 text-white",
+    primary: "",
   };
+  // primary usa los botones del proyecto: azul primario para confirmar, azul secundario para cancelar.
+  const esPrimario = variant === "primary";
 
   const Icon = iconMap[variant];
 
@@ -71,7 +78,7 @@ export default function ConfirmDialog({
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.94, y: 6 }}
                   transition={{ type: "spring", stiffness: 420, damping: 30 }}
-                  className="relative w-full max-w-md overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-[#2a2a2a] dark:bg-[#111111]"
+                  className="ccr-glass relative w-full max-w-md overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl dark:border-[#2a2a2a] dark:bg-[#111111]"
                 >
                   <div className="p-6">
                     <div className="flex items-start gap-4">
@@ -90,7 +97,7 @@ export default function ConfirmDialog({
                       type="button"
                       onClick={onCancel}
                       disabled={loading}
-                      className="ccr-button-cancel"
+                      className={esPrimario ? "ccr-control-button disabled:opacity-50" : "ccr-button-cancel"}
                     >
                       {cancelLabel}
                     </button>
@@ -98,7 +105,11 @@ export default function ConfirmDialog({
                       type="button"
                       onClick={onConfirm}
                       disabled={loading}
-                      className={`rounded-xl px-4 py-2.5 text-[13px] font-semibold transition disabled:opacity-50 ${btnMap[variant]}`}
+                      className={
+                        esPrimario
+                          ? "ccr-button-refresh disabled:opacity-50"
+                          : `rounded-xl px-4 py-2.5 text-[13px] font-semibold transition disabled:opacity-50 ${btnMap[variant]}`
+                      }
                     >
                       {loading ? "Procesando..." : confirmLabel}
                     </button>

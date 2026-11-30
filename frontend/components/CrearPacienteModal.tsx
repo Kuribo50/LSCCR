@@ -201,7 +201,7 @@ export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: 
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm [animation:fade_150ms_ease-out]"
       isDismissable
     >
-      <Modal className="w-full max-w-[900px] overflow-hidden rounded-2xl border border-blue-100 dark:border-[var(--brand-border)] bg-white dark:bg-[var(--bg-card)] shadow-2xl outline-none [animation:zoom_150ms_ease-out]">
+      <Modal className="ccr-glass w-full max-w-[900px] overflow-hidden rounded-2xl border border-blue-100 dark:border-[var(--brand-border)] bg-white dark:bg-[var(--bg-card)] shadow-2xl outline-none [animation:zoom_150ms_ease-out]">
         <Dialog className="flex max-h-[90vh] flex-col outline-none">
           {({ close }) => (
             <>

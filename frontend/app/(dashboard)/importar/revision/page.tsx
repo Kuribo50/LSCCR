@@ -1425,7 +1425,7 @@ function RevisionImportacion() {
               aria-modal="true"
               aria-label={`Revisar ${seleccionado.paciente_nombre || seleccionado.nombre || "observación"}`}
               onClick={(e) => e.stopPropagation()}
-              className="ccr-panel flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl shadow-2xl"
+              className="ccr-glass ccr-panel flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl shadow-2xl"
             >
               {/* Encabezado */}
               <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">

@@ -165,7 +165,7 @@ export default function CambiarEstadoModal({
             initial={{ opacity: 0, scale: 0.96, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ type: "spring", stiffness: 400, damping: 32 }}
-            className="flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl outline-none dark:border-[#2a2a2a] dark:bg-[#0f0f10]"
+            className="ccr-glass flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl outline-none dark:border-[#2a2a2a] dark:bg-[#0f0f10]"
           >
             <div className="shrink-0 border-b border-blue-100 bg-blue-50 px-6 py-5 dark:border-[#2a2a2a] dark:bg-[#151515]">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

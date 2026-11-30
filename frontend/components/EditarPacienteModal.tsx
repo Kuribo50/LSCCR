@@ -413,7 +413,7 @@ export default function EditarPacienteModal({
       <Modal className={`w-full ${isContactOnly ? "max-w-2xl" : "max-w-6xl"}`}>
       <Dialog
         aria-label="Editar paciente"
-        className="ccr-edit-patient-modal flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+        className="ccr-glass ccr-edit-patient-modal flex max-h-[90vh] w-full flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
       >
         <header className="flex items-start justify-between gap-4 border-b border-blue-100 bg-gradient-to-br from-[#f4f8ff] via-white to-blue-50 px-6 py-5 dark:border-ink-black-600 dark:from-ink-black-900 dark:via-ink-black-800 dark:to-ink-black-900">
           <div className="min-w-0">

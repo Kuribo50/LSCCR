@@ -1508,7 +1508,7 @@ function ImportarContenido() {
           onClick={() => setConfirmImportOpen(false)}
         >
           <div
-            className="ccr-panel flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl"
+            className="ccr-glass ccr-panel flex max-h-[calc(100vh-2rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
             {/* Encabezado */}
@@ -1644,7 +1644,7 @@ function ImportarContenido() {
           aria-modal="true"
           aria-labelledby="conflicto-titulo"
         >
-          <div className="ccr-panel w-full max-w-3xl rounded-2xl p-5">
+          <div className="ccr-glass ccr-panel w-full max-w-3xl rounded-2xl p-5">
             <h2
               id="conflicto-titulo"
               className="text-lg font-black text-slate-900 dark:!text-white"

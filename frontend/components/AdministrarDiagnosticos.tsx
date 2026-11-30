@@ -299,7 +299,7 @@ export default function AdministrarDiagnosticos({
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative flex h-[min(680px,calc(100dvh-48px))] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
+            className="ccr-glass relative flex h-[min(680px,calc(100dvh-48px))] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
           >
             <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 dark:border-ink-black-700">
               <div>
@@ -420,7 +420,7 @@ export default function AdministrarDiagnosticos({
                     exit={{ scale: 0.96, opacity: 0 }}
                     transition={{ duration: 0.16 }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
+                    className="ccr-glass w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
                   >
                     <div className="flex items-start gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/15 dark:text-blue-200">
@@ -484,7 +484,7 @@ export default function AdministrarDiagnosticos({
                     exit={{ scale: 0.96, opacity: 0 }}
                     transition={{ duration: 0.16 }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
+                    className="ccr-glass w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
                   >
                     <div className="flex items-start gap-3">
                       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-200">

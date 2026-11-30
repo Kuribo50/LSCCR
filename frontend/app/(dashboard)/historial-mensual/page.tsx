@@ -994,7 +994,7 @@ export default function HistorialMensualPage() {
             aria-modal="true"
             aria-labelledby="historial-detalle-titulo"
             onClick={(event) => event.stopPropagation()}
-            className="flex h-[min(860px,calc(100dvh-48px))] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
+            className="ccr-glass flex h-[min(860px,calc(100dvh-48px))] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-ink-black-600 dark:bg-ink-black-800"
           >
             <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-ink-black-700 sm:px-6">
               <div className="flex min-w-0 items-start gap-3">
@@ -1290,7 +1290,7 @@ export default function HistorialMensualPage() {
             aria-modal="true"
             aria-label={`Eliminar ${periodoAEliminar.periodoLabel}`}
             onClick={(event) => event.stopPropagation()}
-            className="ccr-panel w-full max-w-md overflow-hidden rounded-2xl shadow-2xl"
+            className="ccr-glass ccr-panel w-full max-w-md overflow-hidden rounded-2xl shadow-2xl"
           >
             <div className="flex items-start gap-3 px-5 py-4">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-500/15 dark:text-red-200">

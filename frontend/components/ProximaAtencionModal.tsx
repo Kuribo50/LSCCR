@@ -28,6 +28,7 @@ import { TONO_CATEGORIA } from "./AgendaGrid";
 import BadgeEstado from "./BadgeEstado";
 import BotonCopiar from "./BotonCopiar";
 import { capitalizarInicial, nombreLegible } from "@/lib/utils";
+import { citasEnChoque, hhmm as hhmmAgenda, minutosDelDia, siguienteHoraLibre } from "@/lib/agenda";
 
 interface Props {
   paciente: Paciente;
@@ -303,7 +304,7 @@ function RelojDesplegable({
                 type="button"
                 onClick={() => onElegir(hhmm, true)}
                 aria-pressed={activo}
-                title={ocupado ? "El profesional ya tiene una cita a esta hora" : undefined}
+                title={ocupado ? "Se superpone con otra cita del profesional" : undefined}
                 className={`relative h-9 rounded-lg text-xs font-bold tabular-nums outline-none transition-colors focus-visible:ring-2 focus-visible:ring-slate-950/25 ${
                   activo
                     ? "bg-blue-500 text-white dark:bg-blue-500 dark:text-white"
@@ -333,7 +334,7 @@ function RelojDesplegable({
 const CAMPO_SELECTOR =
   "flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-slate-950/25";
 const DESPLEGABLE_SELECTOR =
-  "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800";
+  "ccr-flotante overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800";
 
 /**
  * Los dos campos "Fecha" y "Hora" con su calendario y su reloj desplegables.
@@ -561,11 +562,24 @@ export default function ProximaAtencionModal({
         .sort((a, b) => new Date(a.proxima_atencion!).getTime() - new Date(b.proxima_atencion!).getTime()),
     [citasProfesional, fecha],
   );
-  const horasOcupadas = useMemo(
-    () => new Set(citasDelDia.map((p) => toInputDateTime(p.proxima_atencion).slice(11, 16))),
+  // Cada cita ocupa media hora: una hora elegida a menos de 30 min de otra cita choca.
+  const ocupadasDelDia = useMemo(
+    () => citasDelDia.map((p) => ({ minuto: minutosDelDia(new Date(p.proxima_atencion!)), paciente: p })),
     [citasDelDia],
   );
-  const choque = citasDelDia.find((p) => toInputDateTime(p.proxima_atencion).slice(11, 16) === horaElegida);
+  const horasOcupadas = useMemo(() => {
+    const set = new Set<string>();
+    for (let m = 0; m < 24 * 60; m += 15) {
+      if (citasEnChoque(m, ocupadasDelDia).length) set.add(hhmmAgenda(m));
+    }
+    return set;
+  }, [ocupadasDelDia]);
+  const minutoElegido = horaElegida ? Number(horaElegida.slice(0, 2)) * 60 + Number(horaElegida.slice(3, 5)) : null;
+  const choques = minutoElegido === null ? [] : citasEnChoque(minutoElegido, ocupadasDelDia);
+  const horaLibre =
+    choques.length && minutoElegido !== null
+      ? siguienteHoraLibre(minutoElegido, ocupadasDelDia.map((o) => o.minuto))
+      : null;
 
   async function handleConfirm() {
     if (!fecha || !horaElegida) {
@@ -641,7 +655,7 @@ export default function ProximaAtencionModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="programar-titulo"
-        className="relative m-auto w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
+        className="ccr-glass relative m-auto w-full max-w-4xl rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Encabezado */}
@@ -718,11 +732,30 @@ export default function ProximaAtencionModal({
               </div>
             )}
 
-            {choque && (
-              <p role="status" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            {choques.length > 0 && (
+              <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                 <FiAlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-                {profesional} ya tiene a {nombreLegible(choque.nombre)} a las {horaElegida}. Puede mantener la hora o seleccionar otra.
-              </p>
+                <div className="min-w-0 flex-1">
+                  <p>
+                    {profesional} ya tiene{" "}
+                    {choques
+                      .map((c) => `a ${nombreLegible(c.nombre)} a las ${toInputDateTime(c.proxima_atencion).slice(11, 16)}`)
+                      .join(" y ")}
+                    . Las citas duran 30 minutos, así que se superponen. Puedes mantener la hora o elegir otra.
+                  </p>
+                  {horaLibre !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => setFechaHora(`${fecha}T${hhmmAgenda(horaLibre)}`)}
+                      className="mt-1.5 inline-flex h-7 items-center rounded-md bg-amber-600 px-2.5 text-[11px] font-bold text-white outline-none transition-colors hover:bg-amber-700 focus-visible:ring-2 focus-visible:ring-amber-500/40"
+                    >
+                      Usar la siguiente hora libre: {hhmmAgenda(horaLibre)}
+                    </button>
+                  ) : (
+                    <p className="mt-1 font-bold">No quedan horas libres este día después de las {horaElegida}.</p>
+                  )}
+                </div>
+              </div>
             )}
 
             {/* Tipo de atencion */}

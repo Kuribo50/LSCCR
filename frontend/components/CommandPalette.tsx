@@ -319,7 +319,7 @@ export default function CommandPalette({
       <Modal className="w-full max-w-[780px] outline-none transition duration-200 ease-out data-[entering]:translate-y-2 data-[entering]:opacity-0 data-[exiting]:translate-y-1 data-[exiting]:opacity-0 motion-reduce:transition-none">
         <Dialog
           aria-label="Buscador"
-          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
+          className="ccr-glass overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_24px_64px_-20px_rgba(22,24,27,0.35)] outline-none dark:border-ink-black-600 dark:bg-ink-black-800"
         >
           <div className="flex h-14 items-center gap-3 border-b border-slate-200 px-4 dark:border-ink-black-600">
             {showPatientLoading ? (

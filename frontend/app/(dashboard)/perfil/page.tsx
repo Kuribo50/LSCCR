@@ -56,10 +56,11 @@ export default function PerfilPage() {
 
   // SWR: contadores de pacientes para la seccion de actividad.
   const { data: swrLista, isLoading: loadingLista } = useAPI<unknown[] | PaginatedResponse<unknown>>(
-    user ? '/pacientes/?sin_asignar=1' : null,
+    // Lista de espera = pendientes + rescate (sin_asignar también contaba egresados sin responsable).
+    user ? '/pacientes/?estado=PENDIENTE,RESCATE' : null,
   )
   const { data: swrMios, isLoading: loadingMios } = useAPI<unknown[] | PaginatedResponse<unknown>>(
-    user ? `/pacientes/?kine=${user.id}` : null,
+    user ? `/pacientes/?kine=${user.id}&estado=PENDIENTE,RESCATE,INGRESADO` : null,
   )
   const { data: swrEgresos, isLoading: loadingEgresos } = useAPI<unknown[] | PaginatedResponse<unknown>>(
     user ? '/pacientes/?is_egreso=1' : null,

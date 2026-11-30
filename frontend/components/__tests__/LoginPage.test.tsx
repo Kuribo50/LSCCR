@@ -26,8 +26,8 @@ describe("LoginPage", () => {
 
   it("muestra el formulario de inicio de sesión", () => {
     render(<LoginPage />);
-    expect(screen.getByRole("heading", { name: "Iniciar sesión" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Entrar" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Bienvenido a tu sistema" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ingresar" })).toBeInTheDocument();
   });
 
   // Sin NEXT_PUBLIC_DEMO_MODE=true (el valor por defecto y el de producción) no hay accesos de prueba.
