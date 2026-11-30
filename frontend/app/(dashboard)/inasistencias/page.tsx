@@ -655,36 +655,30 @@ function Detalle({
         </section>
       </div>
 
-      {/* Acciones */}
-      <div className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-2 gap-2 border-t border-slate-200 bg-white/95 p-3 backdrop-blur dark:border-ink-black-600 dark:bg-ink-black-800/95 lg:static lg:shrink-0 lg:bg-slate-50/60 lg:px-5 dark:lg:bg-ink-black-900/40">
-        <AccionGrande
-          tono="azul"
-          icono={<FiCalendar size={16} aria-hidden="true" />}
-          titulo={item.proxima_atencion ? "Reagendar" : "Agendar cita"}
-          detalle={
-            !agendable
-              ? "No disponible en este estado"
-              : pendientes.length
-                ? `Primero justifica ${pendientes.length === 1 ? "su falta" : `sus ${pendientes.length} faltas`}`
-                : item.proxima_atencion
-                  ? "Mover su próxima atención"
-                  : "Darle una nueva atención"
-          }
-          disabled={!agendable || abriendo !== null}
-          cargando={abriendo === "agenda"}
-          onClick={() => {
-            if (pendiente) editar(pendiente.id, true);
-            else void abrir("agenda", onAgendar);
-          }}
-        />
-        <AccionGrande
-          tono="verde"
-          icono={<FiCheckCircle size={16} aria-hidden="true" />}
-          titulo="Justificar"
-          detalle={pendiente ? `La del ${formatearFecha(pendiente.fecha)}` : item.total > 0 ? "Todas están justificadas" : "No tiene faltas"}
-          disabled={!pendiente}
-          onClick={() => pendiente && editar(pendiente.id)}
-        />
+      {/* Acciones: botones estándar. Agendar con faltas pendientes abre primero su justificación. */}
+      <div className="fixed inset-x-0 bottom-0 z-20 flex items-center justify-end gap-2 border-t border-slate-200 bg-white/95 px-5 py-3 backdrop-blur dark:border-ink-black-600 dark:bg-ink-black-800/95 lg:static lg:shrink-0 lg:bg-transparent dark:lg:bg-transparent">
+        {pendiente && editando === null && (
+          <button type="button" onClick={() => editar(pendiente.id)} className="ccr-control-button">
+            <FiCheckCircle size={14} aria-hidden="true" />
+            Justificar falta
+          </button>
+        )}
+        {agendable && (
+          <button
+            type="button"
+            onClick={() => {
+              if (pendiente) editar(pendiente.id, true);
+              else void abrir("agenda", onAgendar);
+            }}
+            disabled={abriendo !== null}
+            aria-busy={abriendo === "agenda" || undefined}
+            title={pendientes.length ? "Antes de agendar se justifican sus faltas" : undefined}
+            className="ccr-control-button-primary disabled:opacity-50"
+          >
+            <FiCalendar size={14} aria-hidden="true" className={abriendo === "agenda" ? "animate-pulse" : undefined} />
+            {item.proxima_atencion ? "Reagendar" : "Agendar cita"}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -727,47 +721,6 @@ function TarjetaRiesgo({ item }: { item: InasistenciaPacienteResumen }) {
         </div>
       </div>
     </section>
-  );
-}
-
-const TONOS_ACCION = {
-  azul: "border-blue-500 bg-blue-500 text-white hover:bg-blue-600 [&_.detalle]:text-blue-50",
-  verde: "border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-ink-black-500 dark:bg-ink-black-800 dark:text-white dark:hover:bg-ink-black-700",
-  gris: "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-100 dark:hover:bg-ink-black-700",
-} as const;
-
-function AccionGrande({
-  tono,
-  icono,
-  titulo,
-  detalle,
-  disabled,
-  cargando,
-  onClick,
-}: {
-  tono: keyof typeof TONOS_ACCION;
-  icono: ReactNode;
-  titulo: string;
-  detalle: string;
-  disabled?: boolean;
-  cargando?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <motion.button
-      type="button"
-      whileTap={disabled ? undefined : { scale: 0.98 }}
-      onClick={onClick}
-      disabled={disabled}
-      aria-busy={cargando || undefined}
-      className={`flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-50 ${TONOS_ACCION[tono]}`}
-    >
-      <span className={cargando ? "animate-pulse" : undefined}>{icono}</span>
-      <span className="min-w-0">
-        <span className="block truncate text-[13px] font-extrabold leading-tight">{titulo}</span>
-        <span className="detalle block truncate text-[11px] font-medium leading-tight opacity-80">{detalle}</span>
-      </span>
-    </motion.button>
   );
 }
 
@@ -816,7 +769,7 @@ function FilaInasistencia({
     <li
       id={`inasistencia-${d.id}`}
       className={`scroll-my-3 rounded-xl border px-4 py-3 transition-colors ${
-        editando ? "border-slate-400 bg-slate-50 dark:border-ink-black-400 dark:bg-ink-black-900/60" : "border-slate-200 dark:border-ink-black-600"
+        editando ? "border-slate-300 bg-white shadow-sm dark:border-ink-black-500 dark:bg-ink-black-900/60" : "border-slate-200 dark:border-ink-black-600"
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -825,8 +778,8 @@ function FilaInasistencia({
         <span
           className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
             d.justificada
-              ? "bg-slate-100 text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200"
-              : "bg-slate-900 text-white dark:bg-white dark:text-ink-black-900"
+              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"
+              : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200"
           }`}
         >
           {d.justificada ? "Justificada" : "Sin justificar"}
@@ -852,7 +805,7 @@ function FilaInasistencia({
               <button
                 type="button"
                 onClick={() => onEditar(true)}
-                className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-700 dark:bg-white dark:text-ink-black-900 dark:hover:bg-ink-black-100"
+                className="ccr-control-button h-7 px-2.5 text-[11px]"
               >
                 <FiCheck size={12} aria-hidden="true" /> Justificar
               </button>
@@ -930,7 +883,7 @@ function EditorMotivo({
             onClick={() => setMotivo(m)}
             className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
               motivo === m
-                ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-ink-black-900"
+                ? "border-[color:var(--action)] bg-[color:var(--action)] text-white"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200"
             }`}
           >

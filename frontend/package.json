@@ -6,6 +6,7 @@
   "scripts": {
     "clean": "node -e \"const fs=require('fs');['.next','.next-dev','.next-build'].forEach((d)=>fs.rmSync(d,{recursive:true,force:true}));\"",
     "dev": "next dev --turbopack",
+    "dev:light": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
