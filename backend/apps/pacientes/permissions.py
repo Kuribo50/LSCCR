@@ -82,9 +82,12 @@ class PuedeGestionarActividadGrupal(BasePermission):
             return True
         if request.user.rol == Usuario.Rol.ADMIN:
             return True
+        # El profesional encargado coordina al equipo: gestiona grupos y actividades de todos.
+        if getattr(request.user, "es_encargado", False):
+            return True
         if request.user.id in {obj.responsable_id, obj.creado_por_id}:
             return True
-        # Los demas profesionales de la actividad tambien la gestionan.
+        # Los demas profesionales de la actividad (o del grupo compartido) tambien la gestionan.
         return obj.profesionales.filter(id=request.user.id).exists()
 
 

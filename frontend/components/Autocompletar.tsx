@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { usePosicionFlotante } from "@/lib/usePosicionFlotante";
 import { FiCheck, FiChevronDown, FiPlus, FiX } from "react-icons/fi";
 import { normalizeSearchText } from "@/lib/utils";
 
@@ -52,6 +53,7 @@ export default function Autocompletar({
   const [texto, setTexto] = useState(mostrado);
   const [activo, setActivo] = useState(0);
   const ref = useRef<HTMLDivElement | null>(null);
+  const posicion = usePosicionFlotante(abierto, ref, { ancho: 240, alto: 230 });
   const listaId = useId();
 
   useEffect(() => {
@@ -178,7 +180,8 @@ export default function Autocompletar({
         <ul
           id={listaId}
           role="listbox"
-          className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 max-h-56 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
+          style={{ ...posicion, maxHeight: Math.min(224, Number(posicion.maxHeight ?? 224)) }}
+          className="overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
         >
           {puedeAgregar && (
             <li

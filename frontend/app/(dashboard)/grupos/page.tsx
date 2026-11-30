@@ -8,6 +8,7 @@ import { FiCalendar, FiPlus, FiSearch, FiUsers, FiX } from "react-icons/fi";
 import BotonActualizar from "@/components/BotonActualizar";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import {
+  BadgeCompartido,
   BadgeTipoGrupo,
   type Candidato,
   candidatoDe,
@@ -52,7 +53,8 @@ function GruposContenido() {
   const reducir = useReducedMotion();
   const [fichaPaciente, setFichaPaciente] = useState<Paciente | null>(null);
   const esKine = user?.rol === "KINE";
-  const puedeCrear = user?.rol === "KINE" || user?.rol === "ADMIN";
+  // Los grupos los crea el profesional encargado (o un administrador).
+  const puedeCrear = user?.rol === "ADMIN" || (user?.rol === "KINE" && !!user?.es_encargado);
 
   const [busqueda, setBusqueda] = useState("");
   const [refrescando, setRefrescando] = useState(false);
@@ -70,7 +72,8 @@ function GruposContenido() {
   );
   const grupos = useMemo(() => unwrapResults(data), [data]);
   const { data: dataPacientes } = useAPI<Paciente[] | PaginatedResponse<Paciente>>(
-    user ? (esKine ? "/pacientes/?estado=INGRESADO&solo_mios=1" : "/pacientes/?estado=INGRESADO") : null,
+    // El encargado arma grupos para todo el equipo: ve a todos los ingresados.
+    user ? (esKine && !user.es_encargado ? "/pacientes/?estado=INGRESADO&solo_mios=1" : "/pacientes/?estado=INGRESADO") : null,
   );
   const pacientes = useMemo(() => unwrapResults(dataPacientes).filter((p) => p.estado === "INGRESADO"), [dataPacientes]);
   const candidatos = useMemo<Candidato[]>(
@@ -296,6 +299,7 @@ function GruposContenido() {
                         </span>
                         <span className="mt-1 flex flex-wrap items-center gap-1.5">
                           <BadgeTipoGrupo grupo={g} />
+                          {g.compartido && <BadgeCompartido />}
                           {!esKine && g.responsable_nombre && (
                             <span className="truncate text-[11px] font-medium text-slate-500 dark:text-ink-black-300">{g.responsable_nombre}</span>
                           )}

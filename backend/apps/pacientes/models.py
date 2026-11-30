@@ -370,6 +370,23 @@ class ParticipanteActividad(models.Model):
         return f"{self.actividad_id}: {self.paciente_id}"
 
 
+class LugarActividad(models.Model):
+    """Catálogo de lugares para las actividades grupales (sugerencias al citar).
+
+    `ActividadGrupal.lugar` sigue siendo texto; corregir un lugar también lo
+    cambia en las actividades que lo usan (ver lugares.py).
+    """
+
+    nombre = models.CharField(max_length=150, unique=True)
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
 class GrupoPacientes(models.Model):
     """Grupo guardado de pacientes para citarlos juntos a actividades.
 
@@ -392,6 +409,13 @@ class GrupoPacientes(models.Model):
         blank=True,
         related_name="grupos_pacientes",
         on_delete=models.SET_NULL,
+    )
+    # Otros profesionales que administran el grupo junto al responsable
+    # (grupo compartido): lo ven, agregan pacientes y lo citan a actividades.
+    profesionales = models.ManyToManyField(
+        settings.AUTH_USER_MODEL,
+        blank=True,
+        related_name="grupos_compartidos",
     )
     creado_por = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -34,7 +34,8 @@ import { useToast } from "@/lib/toast-context";
 import MenuAcciones from "@/components/MenuAcciones";
 import CampoFecha, { fechaHoyKey } from "@/components/CampoFecha";
 import LoaderKine from "@/components/LoaderKine";
-import BadgePrioridad from "@/components/BadgePrioridad";
+import NivelNeutro from "@/components/NivelNeutro";
+import EncabezadoFiltrable, { useFiltrosColumna, type ColumnaFiltrable } from "@/components/FiltroEncabezado";
 import SectorBadge from "@/components/SectorBadge";
 import { TONO_CATEGORIA } from "@/components/AgendaGrid";
 import { formatDateDisplay, sinAcentos, fechaDDMMAAAA } from "@/lib/utils";
@@ -385,13 +386,16 @@ function tipoEtiqueta(item: ImportacionRevisionItem) {
   return "Recurrente";
 }
 
+const ETIQUETA_BASE = "inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap";
+
+/** Etiqueta del tipo, sin color: error en relleno oscuro, por revisar con borde, gestionadas apagadas. */
 function tipoClase(item: ImportacionRevisionItem) {
-  if (item.estado_revision === "RESUELTO") return "ccr-preview-status ccr-preview-status-ok";
-  if (item.estado_revision === "DESCARTADO")
-    return "ccr-preview-status !border-slate-200 !bg-slate-100 !text-slate-500";
-  if (item.tipo === "ERROR") return "ccr-preview-status ccr-preview-status-error";
-  if (item.tipo === "ADVERTENCIA") return "ccr-preview-status ccr-preview-status-duplicate";
-  return "ccr-preview-status ccr-preview-status-ok";
+  if (item.estado_revision === "RESUELTO" || item.estado_revision === "DESCARTADO")
+    return `${ETIQUETA_BASE} bg-slate-100 text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300`;
+  if (item.tipo === "ERROR") return `${ETIQUETA_BASE} bg-slate-900 text-white dark:bg-white dark:text-ink-black-900`;
+  if (item.tipo === "ADVERTENCIA")
+    return `${ETIQUETA_BASE} border border-slate-300 bg-white text-slate-800 dark:border-ink-black-500 dark:bg-transparent dark:text-ink-black-100`;
+  return `${ETIQUETA_BASE} bg-slate-100 text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200`;
 }
 
 function toInputDate(value: string) {
@@ -448,7 +452,7 @@ const COLUMNAS_TABLA: Array<{ id: ColumnaId; label: string; ancho: number; orden
   { id: "paciente", label: "Paciente", ancho: 240, ordenable: true },
   { id: "problema", label: "Problema", ancho: 320, ordenable: true },
   { id: "rut", label: "RUT", ancho: 126, ordenable: true },
-  { id: "edad", label: "Edad", ancho: 70, ordenable: true },
+  { id: "edad", label: "Edad", ancho: 86, ordenable: true },
   { id: "sector", label: "Sector", ancho: 170, ordenable: true },
   { id: "territorial", label: "Sector territorial", ancho: 170, ordenable: true },
   { id: "diagnostico", label: "Diagnóstico", ancho: 230, ordenable: true },
@@ -458,6 +462,23 @@ const COLUMNAS_TABLA: Array<{ id: ColumnaId; label: string; ancho: number; orden
   { id: "corte", label: "Corte", ancho: 140, ordenable: true },
   { id: "carga", label: "Carga automática", ancho: 150 },
 ];
+const NIVEL_PRIORIDAD: Record<Prioridad, 0 | 1 | 2 | 3> = { ALTA: 3, MEDIANA: 2, MODERADA: 1, LICENCIA_MEDICA: 0 };
+
+/** Valor visible de cada columna (lo que lista su filtro en el encabezado). */
+const FILTROS_REVISION: ColumnaFiltrable<ImportacionRevisionItem>[] = [
+  { id: "paciente", valor: (i) => (i.paciente_nombre || i.nombre ? nombreTitulo(i.paciente_nombre || i.nombre || "") : "Sin nombre") },
+  { id: "problema", valor: (i) => tipoEtiqueta(i) },
+  { id: "rut", valor: (i) => (i.paciente_rut || i.rut ? formatearRut(i.paciente_rut || i.rut || "") : "Sin RUT") },
+  { id: "edad", valor: (i) => (i.edad ? String(i.edad) : "Sin dato") },
+  { id: "sector", valor: (i) => i.sector_cesfam || "Sin sector" },
+  { id: "territorial", valor: (i) => i.sector_oficial || "—" },
+  { id: "diagnostico", valor: (i) => i.diagnostico || "Sin diagnóstico" },
+  { id: "derivacion", valor: (i) => formatDateDisplay(i.fecha_derivacion || i.fecha_original) || "—" },
+  { id: "prioridad", valor: (i) => PRIORIDAD_LABELS[i.prioridad as Prioridad] ?? "—" },
+  { id: "categoria", valor: (i) => (i.categoria ? CATEGORIA_LABELS[i.categoria as Categoria] ?? i.categoria : "—") },
+  { id: "corte", valor: (i) => i.periodo_label || "—" },
+];
+
 const PLANTILLA_COLUMNAS = COLUMNAS_TABLA.map((c) => `${c.ancho}px`).join(" ");
 const ANCHO_TABLA = COLUMNAS_TABLA.reduce((t, c) => t + c.ancho, 0);
 
@@ -498,11 +519,12 @@ function valorOrden(item: ImportacionRevisionItem, col: ColumnaId): string | num
 }
 
 function Chip({ children, tono }: { children: React.ReactNode; tono: "rojo" | "ambar" | "azul" | "verde" }) {
+  // Sin color: lo urgente (rojo) va en relleno oscuro, el resto en gris.
   const clase = {
-    rojo: "bg-red-50 text-red-700 dark:!bg-red-500/15 dark:!text-red-100",
-    ambar: "bg-amber-50 text-amber-800 dark:!bg-amber-400/15 dark:!text-amber-100",
-    azul: "bg-blue-50 text-blue-800 dark:!bg-[#151b2e] dark:!text-ink-black-100",
-    verde: "bg-emerald-50 text-emerald-700 dark:!bg-emerald-500/15 dark:!text-emerald-100",
+    rojo: "bg-slate-900 text-white dark:bg-white dark:text-ink-black-900",
+    ambar: "border border-slate-300 bg-white text-slate-800 dark:border-ink-black-500 dark:bg-transparent dark:text-ink-black-100",
+    azul: "bg-slate-100 text-slate-700 dark:bg-ink-black-700 dark:text-ink-black-100",
+    verde: "bg-slate-100 text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300",
   }[tono];
   return <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${clase}`}>{children}</span>;
 }
@@ -645,7 +667,7 @@ function RevisionImportacion() {
     };
   }, [data]);
 
-  const itemsFiltrados = useMemo(() => {
+  const itemsBase = useMemo(() => {
     const items = data?.items ?? [];
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
@@ -662,6 +684,10 @@ function RevisionImportacion() {
         .includes(q);
     });
   }, [data, search, filtroCorte, filtroSector, filtroHoja, filtroPrioridad, filtroCategoria, filtroTerritorial]);
+
+  // Filtros en el encabezado de cada columna, sobre lo que dejan los filtros de arriba.
+  const filtrosColumna = useFiltrosColumna(itemsBase, FILTROS_REVISION);
+  const itemsFiltrados = filtrosColumna.filtradas;
 
   const itemsOrdenados = useMemo(() => {
     if (!orden) return itemsFiltrados;
@@ -1146,6 +1172,15 @@ function RevisionImportacion() {
                             </span>
                           )}
                         </button>
+                        {col.id !== "carga" && (
+                          <EncabezadoFiltrable
+                            soloIcono
+                            label={col.label}
+                            opciones={filtrosColumna.opciones(col.id)}
+                            seleccion={filtrosColumna.filtros[col.id] ?? []}
+                            onCambiar={(v) => filtrosColumna.cambiar(col.id, v)}
+                          />
+                        )}
                       </div>
                     );
                   })}
@@ -1158,7 +1193,7 @@ function RevisionImportacion() {
                   const nombre = item.paciente_nombre || item.nombre || "";
                   const rut = item.paciente_rut || item.rut || "";
                   const tono = TONO_CATEGORIA[item.categoria as Categoria];
-                  const celda = "flex h-[52px] min-w-0 items-center overflow-hidden px-2 text-xs text-slate-700 dark:text-ink-black-200 sm:px-3";
+                  const celda = "flex h-[44px] min-w-0 items-center overflow-hidden px-2 text-xs text-slate-700 dark:text-ink-black-200 sm:px-3";
                   return (
                     <div
                       key={item.id}
@@ -1182,7 +1217,7 @@ function RevisionImportacion() {
                           <p className="truncate text-[13px] font-bold text-slate-950 dark:text-white">
                             {nombre ? nombreTitulo(nombre) : <span className="font-medium text-slate-500 dark:text-slate-400">Sin nombre</span>}
                           </p>
-                          <p className="mt-0.5 truncate text-[11px] font-medium tabular-nums text-slate-500">
+                          <p className="truncate text-[11px] font-medium leading-4 tabular-nums text-slate-500">
                             {rut ? formatearRut(rut) : "Sin RUT"}
                           </p>
                         </div>
@@ -1231,7 +1266,10 @@ function RevisionImportacion() {
                       {/* Prioridad */}
                       <div className={celda}>
                         {item.prioridad && PRIORIDAD_LABELS[item.prioridad as Prioridad] ? (
-                          <BadgePrioridad prioridad={item.prioridad as Prioridad} />
+                          <NivelNeutro
+                            nivel={NIVEL_PRIORIDAD[item.prioridad as Prioridad] ?? 0}
+                            label={PRIORIDAD_LABELS[item.prioridad as Prioridad]}
+                          />
                         ) : (
                           <span className="text-[11px] text-slate-500">—</span>
                         )}
@@ -1311,6 +1349,11 @@ function RevisionImportacion() {
         <div className="flex shrink-0 items-center justify-between border-t border-gray-200 bg-gray-50/50 px-5 py-3 text-[11px] font-medium text-gray-600 dark:border-[#262626] dark:bg-[#0f0f10] dark:text-ink-black-200">
           <p>
             {itemsFiltrados.length} observaci{itemsFiltrados.length !== 1 ? "ones" : "ón"} en la tabla
+            {filtrosColumna.activos > 0 && (
+              <button type="button" onClick={filtrosColumna.limpiar} className="ml-2 font-bold text-blue-700 hover:underline dark:text-blue-300">
+                Quitar filtros de columnas ({filtrosColumna.activos})
+              </button>
+            )}
             <span className="text-slate-500 dark:text-[color:var(--text-muted)]"> · mostrando {mostrados.length}</span>
           </p>
           {itemsFiltrados.length > mostrados.length && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePosicionFlotante } from "@/lib/usePosicionFlotante";
 import { AnimatePresence, motion } from "framer-motion";
 import { FiCheck, FiChevronDown, FiSearch, FiX } from "react-icons/fi";
 import { normalizeSearchText } from "@/lib/utils";
@@ -27,6 +28,7 @@ export default function MultiSelectFiltro({
   anchoCompleto = false,
   azul = false,
   sinAnimacion = false,
+  textoVacio,
 }: {
   label: string;
   values: string[];
@@ -40,10 +42,13 @@ export default function MultiSelectFiltro({
   azul?: boolean;
   /** Sin animaciones al abrir/cerrar. */
   sinAnimacion?: boolean;
+  /** Texto cuando no hay nada marcado (por defecto "Todas"/"Todos", como filtro). */
+  textoVacio?: string;
 }) {
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const ref = useRef<HTMLDivElement | null>(null);
+  const posicion = usePosicionFlotante(abierto, ref, { ancho: anchoCompleto ? 280 : 260, alto: 340 });
   const activo = values.length > 0;
 
   useEffect(() => {
@@ -70,7 +75,9 @@ export default function MultiSelectFiltro({
   }, [busqueda, opciones]);
   const resumen =
     seleccionadas.length === 0
-      ? textoTodos
+      ? textoVacio
+        ? textoVacio
+        : textoTodos
         ? "Todos"
         : "Todas"
       : seleccionadas.length === 1
@@ -122,7 +129,8 @@ export default function MultiSelectFiltro({
             animate={{ opacity: 1, y: 0 }}
             exit={sinAnimacion ? undefined : { opacity: 0, y: -4 }}
             transition={{ duration: sinAnimacion ? 0 : 0.12 }}
-            className={`absolute left-0 top-[calc(100%+4px)] z-50 overflow-hidden ${anchoCompleto ? "min-w-full w-[280px]" : "w-[260px]"} rounded-xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800`}
+            style={posicion}
+            className={`overflow-hidden ${anchoCompleto ? "w-[280px]" : "w-[260px]"} rounded-xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800`}
           >
             {conBuscador && (
               <div className="relative border-b border-slate-100 p-2 dark:border-ink-black-700">

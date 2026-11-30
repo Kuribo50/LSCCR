@@ -859,6 +859,15 @@ export interface GrupoPacientes {
   activo: boolean;
   responsable: number | null;
   responsable_nombre: string | null;
+  /** Otros profesionales que administran el grupo (grupo compartido). */
+  profesionales: number[];
+  profesionales_detalle: { id: number; nombre: string }[];
+  /** Más de un profesional a cargo. */
+  compartido: boolean;
+  /** Puede editar nombre, tipo, profesionales y archivar (encargado o admin). */
+  puede_configurar: boolean;
+  /** Puede agregar o quitar pacientes y citar al grupo (sus profesionales). */
+  puede_trabajar: boolean;
   miembros: MiembroGrupo[];
   total_miembros: number;
   total_actividades: number;

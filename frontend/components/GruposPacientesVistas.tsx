@@ -24,12 +24,13 @@ import {
 import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/errors";
 import { formatearRut } from "@/lib/rut";
-import { useAPI, unwrapResults } from "@/lib/swr";
+import { useAPI } from "@/lib/swr";
 import { useToast } from "@/lib/toast-context";
 import type { Categoria, GrupoPacientes, HistorialGrupo, MovimientoGrupoTipo, Paciente, Usuario } from "@/lib/types";
 import { CATEGORIA_LABELS, ESTADO_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import { formatearFechaHoraCorta, normalizeRut, normalizeSearchText, nombreLegible } from "@/lib/utils";
 import { TONO_CATEGORIA } from "./AgendaGrid";
+import MultiSelectFiltro from "./MultiSelectFiltro";
 import CampoFecha from "./CampoFecha";
 import SelectFiltro from "./SelectFiltro";
 
@@ -42,17 +43,19 @@ export const INPUT =
 
 export function Bloque({ titulo, descripcion, children }: { titulo: string; descripcion: string; children: ReactNode }) {
   return (
-    <section className="grid grid-cols-1 gap-3 border-b border-slate-100 py-5 first:pt-0 last:border-b-0 last:pb-0 dark:border-ink-black-700 md:grid-cols-[170px_minmax(0,1fr)] md:gap-6">
-      <div>
+    // Título arriba y contenido a todo el ancho (sin columna lateral vacía).
+    <section className="space-y-2.5 border-b border-slate-100 py-4 first:pt-0 last:border-b-0 last:pb-0 dark:border-ink-black-700">
+      <div className="flex flex-wrap items-baseline gap-x-2">
         <h3 className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{titulo}</h3>
-        <p className="mt-0.5 text-[12px] font-medium leading-snug text-slate-500 dark:text-ink-black-300">{descripcion}</p>
+        {descripcion && <p className="text-[12px] font-medium leading-snug text-slate-500 dark:text-ink-black-300">{descripcion}</p>}
       </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">{children}</div>
     </section>
   );
 }
 
-export type Candidato = { id: number; nombre: string; rut: string; categoria: Categoria };
+/** Paciente elegible; `kine` = su profesional asignado (para filtrar por equipo). */
+export type Candidato = { id: number; nombre: string; rut: string; categoria: Categoria; kine?: number | null };
 
 /** Mapa paciente -> grupos activos a los que pertenece (un paciente puede estar en varios). */
 export function gruposPorPaciente(grupos: GrupoPacientes[]) {
@@ -64,7 +67,7 @@ export function gruposPorPaciente(grupos: GrupoPacientes[]) {
 }
 
 export function candidatoDe(p: Paciente): Candidato {
-  return { id: p.id, nombre: p.nombre, rut: p.rut, categoria: p.categoria };
+  return { id: p.id, nombre: p.nombre, rut: p.rut, categoria: p.categoria, kine: p.kine_asignado };
 }
 
 /** Lista con buscador y casillas para elegir pacientes. Los elegidos van primero. */
@@ -141,24 +144,29 @@ export function SelectorPacientes({
   );
 }
 
-/** Kines activos (y el propio usuario) para elegir responsable. Solo admin consulta. */
+/** Profesionales activos para elegir responsable y equipo del grupo (encargado o admin). */
 export function useKines(usuario: Usuario) {
-  const esAdmin = usuario.rol === "ADMIN";
-  const [kines, setKines] = useState<Usuario[]>([]);
-  useEffect(() => {
-    if (!esAdmin) return;
-    let activo = true;
-    api
-      .get<Usuario[]>("/usuarios/")
-      .then((data) => {
-        if (activo) setKines(unwrapResults<Usuario>(data).filter((u) => u.is_active !== false && (u.rol === "KINE" || u.id === usuario.id)));
-      })
-      .catch(() => undefined);
-    return () => {
-      activo = false;
-    };
-  }, [esAdmin, usuario.id]);
-  return kines;
+  const puede = puedeConfigurarGrupos(usuario);
+  const { data } = useAPI<{ id: number; nombre: string }[]>(puede ? "/actividades-grupales/profesionales/" : null);
+  return data ?? [];
+}
+
+/** Crear y configurar grupos: profesional encargado o administrador. */
+export function puedeConfigurarGrupos(usuario: Usuario) {
+  return usuario.rol === "ADMIN" || (usuario.rol === "KINE" && !!usuario.es_encargado);
+}
+
+/** Etiqueta de grupo compartido (lo administran varios profesionales). */
+export function BadgeCompartido() {
+  return (
+    <span
+      title="Lo administran varios profesionales"
+      className="inline-flex items-center gap-1 rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:border-ink-black-500 dark:bg-transparent dark:text-ink-black-100"
+    >
+      <FiUsers size={10} aria-hidden="true" />
+      Compartido
+    </span>
+  );
 }
 
 function formatoFecha(key: string) {
@@ -172,11 +180,11 @@ export function BadgeTipoGrupo({ grupo }: { grupo: GrupoPacientes }) {
   }
   if (grupo.tipo === "TEMPORAL") {
     return grupo.vencido ? (
-      <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
+      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-ink-black-700 dark:text-ink-black-100">
         Venció el {grupo.vigente_hasta ? formatoFecha(grupo.vigente_hasta) : ""}
       </span>
     ) : (
-      <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-blue-700 dark:bg-blue-500/15 dark:text-blue-200">
+      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-ink-black-700 dark:text-ink-black-100">
         Temporal · hasta {grupo.vigente_hasta ? formatoFecha(grupo.vigente_hasta) : ""}
       </span>
     );
@@ -308,13 +316,19 @@ export function FormularioGrupo({
   onGuardado: (grupo: GrupoPacientes) => void | Promise<void>;
 }) {
   const { toast } = useToast();
-  const kines = useKines(usuario);
-  const esAdmin = usuario.rol === "ADMIN";
+  const kinesActivos = useKines(usuario);
+  const configura = puedeConfigurarGrupos(usuario);
+  // El responsable actual aparece aunque no sea kine (p. ej. un grupo creado por un administrador).
+  const kines = useMemo(() => {
+    if (!grupo?.responsable || kinesActivos.some((k) => k.id === grupo.responsable)) return kinesActivos;
+    return [{ id: grupo.responsable, nombre: grupo.responsable_nombre ?? "Responsable actual" }, ...kinesActivos];
+  }, [kinesActivos, grupo]);
   const [nombre, setNombre] = useState(grupo?.nombre ?? "");
   const [descripcion, setDescripcion] = useState(grupo?.descripcion ?? "");
   const [tipo, setTipo] = useState<GrupoPacientes["tipo"]>(grupo?.tipo ?? "PERMANENTE");
   const [vigenteHasta, setVigenteHasta] = useState(grupo?.vigente_hasta ?? "");
   const [responsable, setResponsable] = useState(grupo?.responsable ? String(grupo.responsable) : String(usuario.id));
+  const [profesionales, setProfesionales] = useState<string[]>((grupo?.profesionales ?? []).map(String));
   const [seleccion, setSeleccion] = useState<number[]>(grupo ? grupo.miembros.map((m) => m.paciente_id) : (preseleccion ?? []));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -340,7 +354,9 @@ export function FormularioGrupo({
         tipo,
         vigente_hasta: tipo === "TEMPORAL" ? vigenteHasta : null,
         paciente_ids: seleccion,
-        ...(esAdmin ? { responsable: Number(responsable) } : {}),
+        ...(configura
+          ? { responsable: Number(responsable), profesionales: profesionales.map(Number).filter((id) => id !== Number(responsable)) }
+          : {}),
       };
       const guardado = grupo
         ? await api.patch<GrupoPacientes>(`/grupos-pacientes/${grupo.id}/`, payload)
@@ -372,10 +388,25 @@ export function FormularioGrupo({
               className={`${INPUT} h-auto resize-none py-2.5 leading-snug`}
             />
           </label>
-          {esAdmin && kines.length > 0 && (
-            <div className="sm:col-span-2">
-              <SelectFiltro label="Responsable" value={responsable} opciones={kines.map((k) => ({ value: String(k.id), label: k.nombre }))} onChange={setResponsable} />
-            </div>
+          {configura && kines.length > 0 && (
+            <>
+              <div>
+                <SelectFiltro label="Responsable" value={responsable} opciones={kines.map((k) => ({ value: String(k.id), label: k.nombre }))} onChange={setResponsable} />
+              </div>
+              <div>
+                <MultiSelectFiltro
+                  anchoCompleto
+                  label="Otros profesionales"
+                  textoVacio="Ninguno"
+                  values={profesionales.filter((id) => id !== responsable)}
+                  opciones={kines.filter((k) => String(k.id) !== responsable).map((k) => ({ value: String(k.id), label: k.nombre }))}
+                  onChange={setProfesionales}
+                />
+              </div>
+              <p className="text-[11.5px] font-medium text-slate-500 sm:col-span-2 dark:text-ink-black-300">
+                Si sumas otros profesionales el grupo queda <b>compartido</b>: todos lo ven, agregan pacientes de su cartera y lo citan a actividades. Solo tú (encargado) editas el grupo y su equipo.
+              </p>
+            </>
           )}
         </Bloque>
 
@@ -458,7 +489,7 @@ const MOVIMIENTO_META: Record<MovimientoGrupoTipo, { icon: IconType; tono: strin
 };
 
 const ESTADO_ACTIVIDAD: Record<string, string> = {
-  PROGRAMADA: "bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-200",
+  PROGRAMADA: "bg-slate-900 text-white dark:bg-white dark:text-ink-black-900",
   REALIZADA: "bg-slate-100 text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200",
   CANCELADA: "bg-white text-slate-500 dark:text-slate-400 line-through ring-1 ring-inset ring-slate-200 dark:bg-transparent dark:ring-ink-black-600",
 };
@@ -531,7 +562,10 @@ export function DetalleGrupo({
     return <p className="flex-1 px-6 py-10 text-center text-sm font-semibold text-slate-500 dark:text-slate-400">Cargando grupo…</p>;
   }
   const g = grupo;
-  const puedeEditar = usuario.rol === "ADMIN" || g.responsable === usuario.id;
+  // Configurar (editar, equipo, archivar): encargado o admin. Trabajar (pacientes, citar): sus profesionales.
+  const puedeEditar = g.puede_configurar;
+  const puedeTrabajar = g.puede_trabajar;
+  const equipo = [g.responsable_nombre, ...g.profesionales_detalle.map((p) => p.nombre)].filter(Boolean) as string[];
   const idsMiembros = new Set(g.miembros.map((m) => m.paciente_id));
   const disponibles = candidatos.filter((c) => !idsMiembros.has(c.id));
   const citables = g.miembros.filter((m) => m.estado === "INGRESADO").length;
@@ -592,7 +626,14 @@ export function DetalleGrupo({
                 <h3 className="truncate text-lg font-extrabold text-slate-950 dark:text-ink-black-50">{g.nombre}</h3>
                 <p className="mt-1 flex flex-wrap items-center gap-2 text-[12px] font-medium text-slate-500">
                   <BadgeTipoGrupo grupo={g} />
-                  <span>{g.responsable_nombre ? `Responsable: ${g.responsable_nombre}` : "Sin responsable"}</span>
+                  {g.compartido && <BadgeCompartido />}
+                  <span>
+                    {g.compartido
+                      ? `Profesionales: ${equipo.map(nombreLegible).join(", ")}`
+                      : g.responsable_nombre
+                        ? `Responsable: ${nombreLegible(g.responsable_nombre)}`
+                        : "Sin responsable"}
+                  </span>
                 </p>
               </div>
             </div>
@@ -603,7 +644,7 @@ export function DetalleGrupo({
                   Editar
                 </button>
               )}
-              {g.activo && (
+              {g.activo && puedeTrabajar && (
                 <button
                   type="button"
                   disabled={citables === 0}
@@ -694,7 +735,7 @@ export function DetalleGrupo({
                 );
               })}
             </div>
-            {pestana === "pacientes" && puedeEditar && g.activo && !agregando && (
+            {pestana === "pacientes" && puedeTrabajar && g.activo && !agregando && (
               <button type="button" onClick={() => setAgregando(true)} className="ccr-control-button my-2">
                 <FiPlus size={13} aria-hidden="true" />
                 Agregar pacientes
@@ -812,7 +853,7 @@ export function DetalleGrupo({
                                 {nombreLegible(m.nombre)}
                               </span>
                               {m.estado !== "INGRESADO" && (
-                                <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-px text-[10px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200" title="No se incluye al citar al grupo">
+                                <span className="shrink-0 rounded-full bg-slate-100 px-1.5 py-px text-[10px] font-bold text-slate-700 dark:bg-ink-black-700 dark:text-ink-black-100" title="No se incluye al citar al grupo">
                                   {ESTADO_LABELS[m.estado] ?? m.estado}
                                 </span>
                               )}
@@ -832,12 +873,12 @@ export function DetalleGrupo({
                               )}
                               {usuario.rol !== "KINE" && m.kine_nombre && <span>{m.kine_nombre}</span>}
                               {asis && (
-                                <span className={asis.asistio === asis.total ? "text-slate-600" : "text-amber-700 dark:text-amber-300"}>
+                                <span className={asis.asistio === asis.total ? "text-slate-600" : "font-bold text-slate-900 dark:text-white"}>
                                   Asistió {asis.asistio}/{asis.total}
                                 </span>
                               )}
                               {m.proxima_atencion && (
-                                <span className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-300">
+                                <span className="inline-flex items-center gap-1 text-slate-700 dark:text-ink-black-100">
                                   <FiCalendar size={10} aria-hidden="true" />
                                   {fechaCorta(m.proxima_atencion)}
                                 </span>
@@ -871,7 +912,7 @@ export function DetalleGrupo({
                             />
                           )}
                         </button>
-                        {puedeEditar && (
+                        {puedeTrabajar && (
                           <button
                             type="button"
                             disabled={ocupado !== null}

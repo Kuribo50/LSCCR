@@ -21,6 +21,7 @@ from apps.usuarios.models import Usuario
 from .llamados import intentos_en_estado, umbral_intentos
 from .permissions import puede_editar_observacion
 from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
+from .grupos import profesionales_del_grupo, puede_configurar_grupos, trabaja_en_grupo
 from .services import ESTADOS_REQUIEREN_NOTA
 
 
@@ -375,12 +376,14 @@ class DiagnosticoCatalogoSerializer(serializers.ModelSerializer):
 
 
 
-def validar_pacientes_para_grupo(ids, request, permitir_vacio=False, kines_extra=()):
+def validar_pacientes_para_grupo(ids, request, permitir_vacio=False, kines_extra=(), ya_validados=(), toda_la_cartera=False):
     """Valida ids de pacientes para actividades y grupos.
 
     Deben existir y estar ingresados; un KINE solo puede usar pacientes de su
     cartera (o de la de `kines_extra`, los co-profesionales de la actividad).
-    Devuelve la lista sin duplicados.
+    `ya_validados` (p. ej. miembros actuales de un grupo) no se vuelven a
+    revisar por cartera, y `toda_la_cartera` (encargado configurando un grupo)
+    permite pacientes de cualquier profesional. Devuelve la lista sin duplicados.
     """
     ids = list(dict.fromkeys(ids))
     if not ids:
@@ -396,9 +399,10 @@ def validar_pacientes_para_grupo(ids, request, permitir_vacio=False, kines_extra
             {"paciente_ids": f"Solo pacientes ingresados pueden participar: {', '.join(no_ingresados[:3])}."}
         )
     user = getattr(request, "user", None)
-    if user is not None and getattr(user, "rol", None) == "KINE":
+    if user is not None and getattr(user, "rol", None) == "KINE" and not toda_la_cartera:
         permitidos = {user.id, *kines_extra}
-        if any(p.kine_asignado_id not in permitidos for p in pacientes):
+        nuevos = [p for p in pacientes if p.id not in set(ya_validados)]
+        if any(p.kine_asignado_id not in permitidos for p in nuevos):
             raise serializers.ValidationError(
                 {"paciente_ids": "Solo puedes agregar pacientes de tu cartera."}
             )
@@ -522,6 +526,9 @@ class ActividadGrupalSerializer(serializers.ModelSerializer):
             equipo = set(self.instance.profesionales.values_list("id", flat=True))
         else:
             equipo = set()
+        grupo = attrs.get("grupo", getattr(self.instance, "grupo", None))
+        if grupo is not None:
+            equipo |= {grupo.responsable_id, *grupo.profesionales.values_list("id", flat=True)} - {None}
         attrs["paciente_ids"] = validar_pacientes_para_grupo(
             ids, self.context.get("request"), kines_extra=equipo
         )
@@ -606,6 +613,16 @@ class GrupoPacientesSerializer(serializers.ModelSerializer):
     total_miembros = serializers.SerializerMethodField()
     vencido = serializers.SerializerMethodField()
     total_actividades = serializers.SerializerMethodField()
+    # Grupo compartido: profesionales que lo administran junto al responsable.
+    profesionales = serializers.PrimaryKeyRelatedField(
+        many=True,
+        required=False,
+        queryset=Usuario.objects.filter(rol=Usuario.Rol.KINE, is_active=True),
+    )
+    profesionales_detalle = serializers.SerializerMethodField()
+    compartido = serializers.SerializerMethodField()
+    puede_configurar = serializers.SerializerMethodField()
+    puede_trabajar = serializers.SerializerMethodField()
 
     class Meta:
         model = GrupoPacientes
@@ -620,6 +637,11 @@ class GrupoPacientesSerializer(serializers.ModelSerializer):
             "activo",
             "responsable",
             "responsable_nombre",
+            "profesionales",
+            "profesionales_detalle",
+            "compartido",
+            "puede_configurar",
+            "puede_trabajar",
             "miembros",
             "paciente_ids",
             "total_miembros",
@@ -641,6 +663,23 @@ class GrupoPacientesSerializer(serializers.ModelSerializer):
     def get_total_actividades(self, obj):
         return obj.actividades.count()
 
+    def get_profesionales_detalle(self, obj):
+        return [{"id": u.id, "nombre": u.nombre} for u in obj.profesionales.all() if u.id != obj.responsable_id]
+
+    def get_compartido(self, obj):
+        return len(profesionales_del_grupo(obj)) > 1
+
+    def _usuario(self):
+        request = self.context.get("request")
+        return getattr(request, "user", None)
+
+    def get_puede_configurar(self, obj):
+        return puede_configurar_grupos(self._usuario())
+
+    def get_puede_trabajar(self, obj):
+        user = self._usuario()
+        return bool(user and user.is_authenticated and trabaja_en_grupo(user, obj))
+
     def validate_nombre(self, value):
         value = value.strip()
         if not value:
@@ -655,8 +694,26 @@ class GrupoPacientesSerializer(serializers.ModelSerializer):
         if tipo == GrupoPacientes.Tipo.PERMANENTE:
             attrs["vigente_hasta"] = None
         if "paciente_ids" in attrs:
+            # Pacientes del responsable y de los profesionales del grupo (grupo compartido).
+            responsable = attrs.get("responsable", getattr(self.instance, "responsable", None))
+            if "profesionales" in attrs:
+                equipo = {u.id for u in attrs["profesionales"]}
+            elif self.instance is not None:
+                equipo = set(self.instance.profesionales.values_list("id", flat=True))
+            else:
+                equipo = set()
+            if responsable is not None:
+                equipo.add(responsable.id)
+            request = self.context.get("request")
+            actuales = set(self.instance.miembros.values_list("paciente_id", flat=True)) if self.instance else set()
             attrs["paciente_ids"] = validar_pacientes_para_grupo(
-                attrs["paciente_ids"], self.context.get("request"), permitir_vacio=True
+                attrs["paciente_ids"],
+                request,
+                permitir_vacio=True,
+                kines_extra=equipo,
+                ya_validados=actuales,
+                # El encargado arma y edita grupos para todo el equipo.
+                toda_la_cartera=puede_configurar_grupos(getattr(request, "user", None)),
             )
         return attrs
 
@@ -672,17 +729,23 @@ class GrupoPacientesSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         ids = validated_data.pop("paciente_ids", [])
+        profesionales = validated_data.pop("profesionales", None)
         grupo = GrupoPacientes.objects.create(**validated_data)
         self.guardar_miembros(grupo, ids)
+        if profesionales is not None:
+            grupo.profesionales.set([u for u in profesionales if u.id != grupo.responsable_id])
         return grupo
 
     def update(self, instance, validated_data):
         ids = validated_data.pop("paciente_ids", None)
+        profesionales = validated_data.pop("profesionales", None)
         for campo, valor in validated_data.items():
             setattr(instance, campo, valor)
         instance.save()
         if ids is not None:
             self.guardar_miembros(instance, ids)
+        if profesionales is not None:
+            instance.profesionales.set([u for u in profesionales if u.id != instance.responsable_id])
         return instance
 
 

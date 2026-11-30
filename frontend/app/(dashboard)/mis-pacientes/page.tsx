@@ -37,8 +37,8 @@ import { TONO_CATEGORIA } from "@/components/AgendaGrid";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import MenuAcciones from "@/components/MenuAcciones";
 import SectorBadge from "@/components/SectorBadge";
-import BadgePrioridad from "@/components/BadgePrioridad";
-import BadgeRiesgo, { etiquetaRiesgo, ORDEN_RIESGO } from "@/components/BadgeRiesgo";
+import NivelNeutro from "@/components/NivelNeutro";
+import { etiquetaRiesgo, ORDEN_RIESGO } from "@/components/BadgeRiesgo";
 import LoaderKine from "@/components/LoaderKine";
 import EmptyState from "@/components/EmptyState";
 import FilterPopover, {
@@ -148,17 +148,21 @@ function ChipInasistencias({ paciente }: { paciente: Paciente }) {
     <span
       title={riesgo ? `${detalle} Evaluar posible abandono.` : detalle}
       aria-label={riesgo ? `${detalle} Evaluar posible abandono.` : detalle}
-      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-px text-[10.5px] font-bold ring-1 ring-inset ${
-        riesgo
-          ? "bg-red-50 text-red-700 ring-red-200 dark:bg-red-500/15 dark:text-red-200 dark:ring-red-500/30"
-          : "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-200 dark:ring-amber-500/30"
+      className={`inline-flex shrink-0 items-center gap-1 ${
+        riesgo ? "font-bold text-slate-900 dark:text-white" : "font-semibold text-slate-600 dark:text-ink-black-200"
       }`}
     >
-      <FiUserX size={10} aria-hidden="true" />
+      · <FiUserX size={10} aria-hidden="true" />
       {n} inasist.
     </span>
   );
 }
+
+/** Alto de cada fila: nombre + RUT en dos líneas apretadas (igual que Lista de espera). */
+const ALTO_FILA = 44;
+/** Barras del indicador neutro (Alta / Alto = 3). */
+const NIVEL_PRIORIDAD: Record<Prioridad, 0 | 1 | 2 | 3> = { ALTA: 3, MEDIANA: 2, MODERADA: 1, LICENCIA_MEDICA: 0 };
+const NIVEL_RIESGO_BARRAS: Record<RiesgoNivel, 1 | 2 | 3> = { ALTO: 3, MEDIO: 2, BAJO: 1 };
 
 /** La sesión agendada ya pasó y sigue como "próxima": hay que reagendarla o registrar qué ocurrió. */
 function sesionVencida(iso: string | null) {
@@ -233,7 +237,7 @@ const COLUMN_SIZING: Record<string, number> = {
   categoriaLabel: 140,
   prioridadLabel: 104,
   riesgoLabel: 92,
-  proxima_atencion: 150,
+  proxima_atencion: 196,
   dias_ingreso: 92,
   fecha_ingreso: 100,
   sector_cesfam: 160,
@@ -501,7 +505,7 @@ export default function MisPacientesPage() {
         cell: (info) => (
           <div className="min-w-0 leading-tight" title={info.getValue()}>
             <p className="truncate text-[13px] font-bold text-slate-950 dark:text-white">{info.getValue()}</p>
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-500">
+            <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-4 tabular-nums text-slate-500">
               <span className="truncate">{info.row.original.rut}</span>
               <AlertaChip alerta={info.row.original.patient.alerta} />
               <ChipInasistencias paciente={info.row.original.patient} />
@@ -539,7 +543,10 @@ export default function MisPacientesPage() {
         filterFn: multiSelectFilter,
         sortingFn: (a, b) => PRIORIDAD_ORDER[a.original.prioridad] - PRIORIDAD_ORDER[b.original.prioridad],
         meta: { label: "Prioridad", filterable: true } satisfies ColumnMeta,
-        cell: (info) => <BadgePrioridad prioridad={info.row.original.prioridad} />,
+        cell: (info) => {
+          const p = info.row.original.prioridad;
+          return <NivelNeutro nivel={NIVEL_PRIORIDAD[p] ?? 0} label={PRIORIDAD_LABELS[p] ?? p} titulo={`Prioridad ${(PRIORIDAD_LABELS[p] ?? p).toLowerCase()}`} />;
+        },
       }),
       columnHelper.accessor("riesgoLabel", {
         header: "Riesgo",
@@ -549,7 +556,18 @@ export default function MisPacientesPage() {
         sortingFn: (a, b) =>
           (a.original.riesgo ? ORDEN_RIESGO[a.original.riesgo] : 9) - (b.original.riesgo ? ORDEN_RIESGO[b.original.riesgo] : 9),
         meta: { label: "Riesgo de abandono", filterable: true } satisfies ColumnMeta,
-        cell: (info) => <BadgeRiesgo nivel={info.row.original.riesgo} factores={info.row.original.patient.riesgo_factores} />,
+        cell: (info) => {
+          const r = info.row.original.riesgo;
+          if (!r) return <span className="text-[12px] text-slate-400">—</span>;
+          const factores = info.row.original.patient.riesgo_factores ?? [];
+          return (
+            <NivelNeutro
+              nivel={NIVEL_RIESGO_BARRAS[r]}
+              label={etiquetaRiesgo(r)}
+              titulo={`Riesgo ${etiquetaRiesgo(r).toLowerCase()} de abandono${factores.length ? `: ${factores.join(", ")}` : ""}`}
+            />
+          );
+        },
       }),
       columnHelper.accessor("proxima_atencion", {
         header: "Próxima sesión",
@@ -562,33 +580,27 @@ export default function MisPacientesPage() {
         cell: (info) =>
           sesionVencida(info.getValue() as string | null) ? (
             <span
-              className="inline-flex min-w-0 flex-col leading-tight"
+              className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-slate-900 dark:text-white"
               title="La sesión agendada ya pasó. Reagéndala o registra qué ocurrió."
             >
-              <span className="inline-flex w-fit items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-700 dark:bg-red-500/15 dark:text-red-200">
-                <FiAlertTriangle size={11} aria-hidden="true" />
-                Vencida
-              </span>
-              <span className="mt-0.5 whitespace-nowrap text-[11px] font-medium text-slate-500 dark:text-ink-black-300">
-                {textoProximaSesion(info.getValue() as string)}
-              </span>
+              <FiAlertTriangle size={12} aria-hidden="true" />
+              Vencida
+              <span className="truncate font-medium text-slate-500 dark:text-ink-black-300">· {textoProximaSesion(info.getValue() as string)}</span>
             </span>
           ) : info.getValue() ? (
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-bold text-blue-700 dark:text-blue-200">
-              <FiCalendar size={12} aria-hidden="true" />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-[12px] font-semibold text-slate-700 dark:text-ink-black-100">
+              <FiCalendar size={12} aria-hidden="true" className="text-slate-400" />
               {textoProximaSesion(info.getValue() as string)}
             </span>
           ) : (
-            <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-200">
-              Sin agendar
-            </span>
+            <span className="text-[12px] font-medium text-slate-400 dark:text-ink-black-300">Sin agendar</span>
           ),
       }),
       columnHelper.accessor("dias_ingreso", {
         header: "En tratamiento",
         filterFn: multiSelectFilter,
         meta: { label: "Días en tratamiento", filterable: true, kind: "number" } satisfies ColumnMeta,
-        cell: (info) => <span className="font-semibold tabular-nums text-slate-700 dark:text-ink-black-100">{info.getValue()} días</span>,
+        cell: (info) => <span className="text-[12.5px] font-semibold tabular-nums text-slate-700 dark:text-ink-black-100" title={`${info.getValue()} días en tratamiento`}>{info.getValue()} d</span>,
       }),
       columnHelper.accessor("fecha_ingreso", {
         header: "Ingreso",
@@ -700,7 +712,7 @@ export default function MisPacientesPage() {
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
     getScrollElement: () => tableScrollRef.current,
-    estimateSize: () => 52,
+    estimateSize: () => ALTO_FILA,
     overscan: 10,
   });
   // Entrada escalonada de las primeras filas al cargar (como Grupos).
@@ -1140,7 +1152,8 @@ export default function MisPacientesPage() {
                           return (
                             <div
                               key={cell.id}
-                              className={`flex h-[52px] items-center overflow-hidden text-xs text-slate-700 dark:text-ink-black-200 ${cell.column.id === "seleccion" ? "" : "px-2 sm:px-3"}`}
+                              style={{ height: ALTO_FILA }}
+                              className={`flex items-center overflow-hidden text-xs text-slate-700 dark:text-ink-black-200 ${cell.column.id === "seleccion" ? "" : "px-2 sm:px-3"}`}
                             >
                               {especial !== undefined ? especial : flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </div>

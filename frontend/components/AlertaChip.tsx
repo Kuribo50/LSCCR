@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { FiCheck, FiInfo } from "react-icons/fi";
+import InfoHover, { TarjetaInfo } from "./InfoHover";
 
 /** Separa la alerta del paciente en sus observaciones (una por línea). */
 export function lineasAlerta(alerta?: string | null): string[] {
@@ -12,21 +13,31 @@ export function lineasAlerta(alerta?: string | null): string[] {
 }
 
 /**
- * Chip azul para listas: avisa que el paciente tiene una observación o
- * incongruencia por revisar. El texto completo va en el tooltip.
+ * Punto azul para listas: avisa que el paciente tiene una observación o
+ * incongruencia por revisar. Al pasar el mouse (o enfocarlo con Tab) se abre
+ * una tarjeta con lo que hay que revisar y qué hacer.
  */
 export default function AlertaChip({ alerta }: { alerta?: string | null }) {
   const lineas = lineasAlerta(alerta);
   if (lineas.length === 0) return null;
   return (
-    <span
-      title={lineas.join("\n")}
-      aria-label={`Por revisar: ${lineas.join(". ")}`}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 ring-1 ring-blue-200 dark:bg-blue-500/15 dark:text-blue-200 dark:ring-blue-500/30"
+    <InfoHover
+      className="inline-flex shrink-0 items-center rounded-full p-1 outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+      info={
+        <TarjetaInfo
+          titulo={lineas.length > 1 ? `Por revisar (${lineas.length})` : "Por revisar"}
+          filas={lineas.map((linea, i) => ({ label: linea, valor: "", punto: "bg-blue-500", fuerte: i === 0 }))}
+          nota="Abre la ficha del paciente para revisarlo y márcalo como revisado."
+        />
+      }
     >
-      <FiInfo size={10} aria-hidden="true" />
-      {lineas.length > 1 ? `Revisar (${lineas.length})` : "Revisar"}
-    </span>
+      <span
+        tabIndex={0}
+        role="img"
+        aria-label={`Por revisar: ${lineas.join(". ")}`}
+        className="block h-2 w-2 rounded-full bg-blue-500 ring-[3px] ring-blue-500/20 dark:bg-blue-400 dark:ring-blue-400/25"
+      />
+    </InfoHover>
   );
 }
 

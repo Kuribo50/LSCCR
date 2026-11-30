@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Dialog, Modal, ModalOverlay } from "react-aria-components";
@@ -35,6 +35,9 @@ import { TONO_CATEGORIA } from "./AgendaGrid";
 import { fechaHoyKey } from "./CampoFecha";
 import { SelectorFechaHora } from "./ProximaAtencionModal";
 import SelectFiltro from "./SelectFiltro";
+import MultiSelectFiltro from "./MultiSelectFiltro";
+import Autocompletar from "./Autocompletar";
+import AdministrarLugares, { type Lugar } from "./AdministrarLugares";
 import FondoPestana from "./FondoPestana";
 import { Bloque, type Candidato, candidatoDe, INPUT, ListaGrupos, nombreLegible, SelectorPacientes, useKines } from "./GruposPacientesVistas";
 
@@ -410,6 +413,12 @@ function FormularioActividad({
   const [hora, setHora] = useState(actividad ? horaKey(actividad.fecha_hora) : "10:00");
   const [duracion, setDuracion] = useState(String(actividad?.duracion_minutos ?? 60));
   const [lugar, setLugar] = useState(actividad?.lugar ?? "");
+  // Catálogo de lugares (como diagnósticos): sugerencias, agregar y administrar.
+  const { data: lugaresData, mutate: recargarLugares } = useAPI<Lugar[]>("/lugares-actividad/");
+  const lugares = lugaresData ?? [];
+  const [administrarLugares, setAdministrarLugares] = useState(false);
+  const [verDescripcion, setVerDescripcion] = useState(false);
+  const puedeAdministrarLugares = usuario.rol === "ADMIN" || (usuario.rol === "KINE" && !!usuario.es_encargado);
   const [descripcion, setDescripcion] = useState(actividad?.descripcion ?? "");
   const [responsable, setResponsable] = useState(actividad?.responsable ? String(actividad.responsable) : String(usuario.id));
   const [seleccion, setSeleccion] = useState<number[]>(
@@ -417,15 +426,59 @@ function FormularioActividad({
   );
   const kines = useKines(usuario);
   const { data: profesionalesData } = useAPI<{ id: number; nombre: string }[]>("/actividades-grupales/profesionales/");
-  const [coProfesionales, setCoProfesionales] = useState<number[]>(actividad?.profesionales.map((p) => p.id) ?? []);
+  // Al citar desde un grupo compartido, su equipo dirige la actividad junto a quien la crea.
+  const [coProfesionales, setCoProfesionales] = useState<number[]>(
+    actividad
+      ? actividad.profesionales.map((p) => p.id)
+      : grupoInicial
+        ? [grupoInicial.responsable, ...(grupoInicial.profesionales ?? [])].filter((id): id is number => !!id && id !== usuario.id)
+        : [],
+  );
   const responsableId = esAdmin ? Number(responsable) : (actividad?.responsable ?? usuario.id);
   // Quien ya es responsable no se ofrece como profesional adicional.
   const otrosProfesionales = (profesionalesData ?? []).filter((p) => p.id !== responsableId);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
+  // Avisos del servidor (choques de horario y otras condiciones). No bloquean:
+  // con avisos, el primer clic en guardar pide confirmar ("Guardar igual").
+  const [avisos, setAvisos] = useState<{ tipo: string; mensaje: string }[]>([]);
+  const [confirmado, setConfirmado] = useState(false);
+  const firmaVerificacion = JSON.stringify([fecha, hora, duracion, seleccion, coProfesionales, responsableId, grupoId]);
+  useEffect(() => {
+    if (!fecha || !hora) return;
+    let vigente = true;
+    const id = window.setTimeout(() => {
+      api
+        .post<{ avisos: { tipo: string; mensaje: string }[] }>("/actividades-grupales/verificar/", {
+          fecha_hora: `${fecha}T${hora}`,
+          duracion_minutos: Number(duracion),
+          paciente_ids: seleccion,
+          profesional_ids: coProfesionales,
+          responsable: responsableId,
+          grupo: grupoId ? Number(grupoId) : null,
+          excluir: actividad?.id ?? null,
+        })
+        .then((r) => {
+          if (!vigente) return;
+          setAvisos(r.avisos);
+          setConfirmado(false);
+        })
+        .catch(() => undefined);
+    }, 350);
+    return () => {
+      vigente = false;
+      window.clearTimeout(id);
+    };
+    // firmaVerificacion resume todos los datos que afectan los avisos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firmaVerificacion]);
+
+  // Todos los ingresados: los de los otros profesionales también se pueden citar.
+  const { data: ingresadosData } = useAPI<Paciente[] | PaginatedResponse<Paciente>>("/pacientes/?estado=INGRESADO");
+  const kinesElegidos = useMemo(() => new Set([responsableId, ...coProfesionales]), [responsableId, coProfesionales]);
 
   // Incluye participantes y miembros de grupos aunque no figuren en la tabla actual.
-  const candidatos = useMemo(() => {
+  const todosLosCandidatos = useMemo(() => {
     const mapa = new Map<number, Candidato>();
     actividad?.participantes.forEach((p) => mapa.set(p.paciente_id, { id: p.paciente_id, nombre: p.nombre, rut: p.rut, categoria: p.categoria }));
     grupos.forEach((gr) =>
@@ -434,8 +487,16 @@ function FormularioActividad({
         .forEach((m) => mapa.set(m.paciente_id, { id: m.paciente_id, nombre: m.nombre, rut: m.rut, categoria: m.categoria })),
     );
     pacientesDisponibles.forEach((p) => mapa.set(p.id, candidatoDe(p)));
+    unwrapResults(ingresadosData)
+      .filter((p) => p.estado === "INGRESADO")
+      .forEach((p) => mapa.set(p.id, candidatoDe(p)));
     return Array.from(mapa.values()).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  }, [actividad, grupos, pacientesDisponibles]);
+  }, [actividad, grupos, pacientesDisponibles, ingresadosData]);
+  // Solo pacientes de los kines que dirigen la actividad; los ya marcados siempre se ven.
+  const candidatos = useMemo(
+    () => todosLosCandidatos.filter((c) => seleccion.includes(c.id) || (c.kine != null && kinesElegidos.has(c.kine))),
+    [todosLosCandidatos, seleccion, kinesElegidos],
+  );
 
   const diasConActividades = useMemo(() => {
     const mapa = new Map<string, number>();
@@ -450,7 +511,6 @@ function FormularioActividad({
     [otras, fecha],
   );
   const horasOcupadas = useMemo(() => new Set(actividadesDelDia.map((a) => horaKey(a.fecha_hora))), [actividadesDelDia]);
-  const choque = actividadesDelDia.find((a) => horaKey(a.fecha_hora) === hora);
 
   const grupoElegido = grupos.find((gr) => String(gr.id) === grupoId) ?? (grupoInicial && String(grupoInicial.id) === grupoId ? grupoInicial : undefined);
   const excluidos = grupoElegido ? grupoElegido.total_miembros - citablesDe(grupoElegido).length : 0;
@@ -461,6 +521,8 @@ function FormularioActividad({
     if (!gr) return;
     setSeleccion(citablesDe(gr));
     if (!nombre.trim()) setNombre(gr.nombre);
+    const equipo = [gr.responsable, ...(gr.profesionales ?? [])].filter((id): id is number => !!id && id !== responsableId);
+    if (equipo.length) setCoProfesionales((prev) => Array.from(new Set([...prev, ...equipo])));
   }
 
   async function guardar(e: React.FormEvent) {
@@ -469,6 +531,10 @@ function FormularioActividad({
     if (!nombre.trim()) return setError("Ingresa un nombre para la actividad.");
     if (!fecha) return setError("Elige la fecha de la actividad.");
     if (seleccion.length === 0) return setError("Selecciona al menos un paciente.");
+    if (avisos.length > 0 && !confirmado) {
+      setConfirmado(true);
+      return;
+    }
     setGuardando(true);
     try {
       const payload = {
@@ -478,7 +544,8 @@ function FormularioActividad({
         lugar: lugar.trim(),
         descripcion: descripcion.trim(),
         paciente_ids: seleccion,
-        profesional_ids: coProfesionales.filter((id) => id !== responsableId),
+        // Solo kines activos pueden dirigir (el admin responsable de un grupo no cuenta).
+        profesional_ids: coProfesionales.filter((id) => id !== responsableId && otrosProfesionales.some((p) => p.id === id)),
         grupo: grupoId ? Number(grupoId) : null,
         ...(esAdmin ? { responsable: Number(responsable) } : {}),
       };
@@ -497,23 +564,57 @@ function FormularioActividad({
   return (
     <form onSubmit={guardar} className="flex min-h-0 flex-1 flex-col">
       <div className="custom-scrollbar flex-1 overflow-y-auto px-6 py-5">
-        <Bloque titulo="Actividad" descripcion="Qué se hará y dónde.">
-          <label className="sm:col-span-2">
-            <span className="mb-1.5 block text-[12px] font-semibold text-slate-600 dark:text-ink-black-200">Nombre</span>
-            <input
-              value={nombre}
-              onChange={(e) => setNombre(e.target.value)}
-              placeholder="Ej: Taller de columna, Caminata grupal"
-              className={INPUT}
-              autoFocus
+        <Bloque titulo="Actividad" descripcion="">
+          <input
+            value={nombre}
+            onChange={(e) => setNombre(e.target.value)}
+            placeholder="Nombre, ej: Taller de columna"
+            aria-label="Nombre de la actividad"
+            className={`${INPUT} h-12 sm:col-span-2`}
+            autoFocus
+          />
+          <div className="min-w-0">
+            <Autocompletar
+              permitirLibre
+              variante="formulario"
+              etiqueta="Lugar"
+              ariaLabel="Lugar"
+              placeholder="Buscar o agregar"
+              value={lugar}
+              opciones={lugares.map((l) => ({ value: l.nombre, label: l.nombre }))}
+              onChange={setLugar}
+              onAgregar={async (texto) => {
+                const nuevo = await api.post<Lugar>("/lugares-actividad/", { nombre: texto });
+                await recargarLugares();
+                setLugar(nuevo.nombre);
+              }}
             />
-          </label>
-          <label>
-            <span className="mb-1.5 block text-[12px] font-semibold text-slate-600 dark:text-ink-black-200">Lugar</span>
-            <input value={lugar} onChange={(e) => setLugar(e.target.value)} placeholder="Ej: Gimnasio CCR" className={INPUT} />
-          </label>
-          {esAdmin && kines.length > 0 ? (
-            <div className="self-end">
+            {puedeAdministrarLugares && (
+              <button
+                type="button"
+                onClick={() => setAdministrarLugares(true)}
+                className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline dark:text-blue-300"
+              >
+                <FiEdit2 size={10} aria-hidden="true" /> Administrar lugares
+              </button>
+            )}
+          </div>
+          {otrosProfesionales.length > 0 ? (
+            <div className="min-w-0" title="Quienes dirigen la actividad la ven en su agenda, marcan asistencia y citan a sus pacientes.">
+              <MultiSelectFiltro
+                anchoCompleto
+                label="Otros profesionales"
+                textoVacio="Ninguno"
+                values={coProfesionales.map(String)}
+                opciones={otrosProfesionales.map((p) => ({ value: String(p.id), label: nombreLegible(p.nombre) }))}
+                onChange={(v) => setCoProfesionales(v.map(Number))}
+              />
+            </div>
+          ) : (
+            <div />
+          )}
+          {esAdmin && kines.length > 0 && (
+            <div>
               <SelectFiltro
                 label="Responsable"
                 value={responsable}
@@ -521,56 +622,30 @@ function FormularioActividad({
                 onChange={setResponsable}
               />
             </div>
-          ) : (
-            <div />
           )}
-          {otrosProfesionales.length > 0 && (
-            <fieldset className="sm:col-span-2">
-              <legend className="mb-1.5 block text-[12px] font-semibold text-slate-600 dark:text-ink-black-200">
-                Otros profesionales (opcional)
-              </legend>
-              <div className="flex flex-wrap gap-1.5">
-                {otrosProfesionales.map((p) => {
-                  const activo = coProfesionales.includes(p.id);
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      aria-pressed={activo}
-                      onClick={() =>
-                        setCoProfesionales((prev) => (activo ? prev.filter((id) => id !== p.id) : [...prev, p.id]))
-                      }
-                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 ${
-                        activo
-                          ? "border-blue-600 bg-blue-600 text-white"
-                          : "border-slate-200 bg-white text-slate-600 hover:border-blue-300 hover:text-blue-700 dark:border-ink-black-600 dark:bg-transparent dark:text-ink-black-200"
-                      }`}
-                    >
-                      {activo && <FiCheck size={12} aria-hidden="true" />}
-                      {nombreLegible(p.nombre)}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="mt-1.5 text-[11px] font-medium text-slate-500">
-                Quienes dirigen la misma actividad la ven en su agenda, pueden marcar asistencia y citar a sus pacientes.
-              </p>
-            </fieldset>
-          )}
-          <label className="sm:col-span-2">
-            <span className="mb-1.5 block text-[12px] font-semibold text-slate-600 dark:text-ink-black-200">Descripción (opcional)</span>
+          {verDescripcion || descripcion ? (
             <textarea
               rows={2}
               value={descripcion}
               onChange={(e) => setDescripcion(e.target.value)}
-              placeholder="Indicaciones para los pacientes o notas del equipo"
-              className={`${INPUT} h-auto resize-none py-2.5 leading-snug`}
+              placeholder="Descripción: indicaciones para los pacientes o notas del equipo"
+              aria-label="Descripción"
+              autoFocus={verDescripcion && !descripcion}
+              className={`${INPUT} h-auto resize-none py-2.5 leading-snug sm:col-span-2`}
             />
-          </label>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setVerDescripcion(true)}
+              className="inline-flex w-fit items-center gap-1 text-[12px] font-bold text-slate-500 hover:text-slate-900 sm:col-span-2 dark:text-ink-black-300 dark:hover:text-white"
+            >
+              <FiPlus size={12} aria-hidden="true" /> Agregar descripción
+            </button>
+          )}
         </Bloque>
 
-        <Bloque titulo="Fecha y hora" descripcion="Cuándo se realiza la actividad.">
-          <div className="sm:col-span-2">
+        <Bloque titulo="Cuándo" descripcion="">
+          <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_150px] sm:items-end">
             <SelectorFechaHora
               fecha={fecha}
               hora={hora}
@@ -582,22 +657,13 @@ function FormularioActividad({
                 setHora(h);
               }}
             />
+            <SelectFiltro label="Duración" value={duracion} opciones={DURACIONES} onChange={setDuracion} />
           </div>
-          {choque && (
-            <p
-              role="status"
-              className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200 sm:col-span-2"
-            >
-              <FiAlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-              Ya hay una actividad a las {hora}: «{choque.nombre}». Puedes mantener la hora o elegir otra.
-            </p>
-          )}
-          {actividadesDelDia.length > 0 && !choque && (
+          {actividadesDelDia.length > 0 && (
             <p className="text-[11px] font-medium text-slate-500 dark:text-ink-black-300 sm:col-span-2">
-              Ese día también hay: {actividadesDelDia.map((a) => `${horaKey(a.fecha_hora)} ${a.nombre}`).join(" · ")}.
+              También ese día: {actividadesDelDia.map((a) => `${horaKey(a.fecha_hora)} ${a.nombre}`).join(" · ")}
             </p>
           )}
-          <SelectFiltro label="Duración" value={duracion} opciones={DURACIONES} onChange={setDuracion} />
         </Bloque>
 
         <Bloque titulo="Participantes" descripcion={`${seleccion.length} paciente${seleccion.length !== 1 ? "s" : ""} seleccionado${seleccion.length !== 1 ? "s" : ""}.`}>
@@ -631,15 +697,55 @@ function FormularioActividad({
         )}
       </div>
 
+      {avisos.length > 0 && (
+        <section
+          role="status"
+          aria-label="Avisos de la actividad"
+          className={`shrink-0 border-t px-6 py-3 ${
+            confirmado
+              ? "border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10"
+              : "border-slate-200 bg-slate-50 dark:border-ink-black-600 dark:bg-ink-black-900/60"
+          }`}
+        >
+          <p className="flex items-center gap-2 text-[12px] font-extrabold text-slate-900 dark:text-white">
+            <FiAlertTriangle size={14} className="text-amber-600 dark:text-amber-300" aria-hidden="true" />
+            {avisos.length === 1 ? "Revisa antes de guardar" : `Revisa ${avisos.length} avisos antes de guardar`}
+          </p>
+          <ul className="mt-1.5 max-h-28 space-y-0.5 overflow-y-auto pl-6 text-[12px] font-medium text-slate-700 dark:text-ink-black-100">
+            {avisos.map((a, i) => (
+              <li key={i} className="list-disc">{a.mensaje}</li>
+            ))}
+          </ul>
+          {confirmado && (
+            <p className="mt-1.5 pl-6 text-[11.5px] font-semibold text-amber-800 dark:text-amber-200">
+              Cambia la fecha u hora, o pulsa «Guardar igual» para crearla de todos modos.
+            </p>
+          )}
+        </section>
+      )}
+
       <footer className="flex items-center justify-end gap-2 border-t border-slate-200 bg-slate-50/70 px-6 py-3 dark:border-ink-black-600 dark:bg-ink-black-900/60">
         <button type="button" onClick={onCancelar} className="ccr-button-cancel">
           Cancelar
         </button>
         <button type="submit" disabled={guardando} className="ccr-control-button-primary disabled:opacity-60">
           <FiCheck size={14} aria-hidden="true" />
-          {guardando ? "Guardando…" : actividad ? "Guardar cambios" : "Crear actividad"}
+          {guardando
+            ? "Guardando…"
+            : avisos.length > 0 && confirmado
+              ? "Guardar igual"
+              : actividad
+                ? "Guardar cambios"
+                : "Crear actividad"}
         </button>
       </footer>
+      {administrarLugares && (
+        <AdministrarLugares
+          lugares={lugares}
+          onCerrar={() => setAdministrarLugares(false)}
+          onCambio={() => void recargarLugares()}
+        />
+      )}
     </form>
   );
 }

@@ -251,7 +251,7 @@ function Inasistencias() {
                     <motion.span
                       layoutId="inasistencias-tab-activo"
                       aria-hidden="true"
-                      className={`absolute inset-0 rounded-lg shadow-sm ${id === "riesgo" ? "bg-red-500" : "bg-blue-500"}`}
+                      className={`absolute inset-0 rounded-lg shadow-sm bg-blue-500`}
                       transition={reducir ? { duration: 0 } : { type: "spring", stiffness: 300, damping: 32, mass: 0.9 }}
                     />
                   )}
@@ -428,9 +428,9 @@ function Inasistencias() {
 // =============================================================================
 
 function tonoPendientes(n: number) {
-  if (n >= 2) return "bg-red-50 text-red-700 ring-red-200 dark:bg-red-500/15 dark:text-red-200 dark:ring-red-500/30";
-  if (n === 1) return "bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-500/15 dark:text-amber-200 dark:ring-amber-500/30";
-  return "bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-200 dark:ring-emerald-500/30";
+  if (n >= 2) return "bg-slate-900 text-white dark:bg-white dark:text-ink-black-900 ring-transparent";
+  if (n === 1) return "bg-white text-slate-800 ring-slate-300 dark:bg-transparent dark:text-ink-black-100 dark:ring-ink-black-500";
+  return "bg-slate-100 text-slate-500 ring-slate-200 dark:bg-ink-black-700 dark:text-ink-black-300 dark:ring-ink-black-600";
 }
 
 function ItemPaciente({ item, activo, onClick }: { item: InasistenciaPacienteResumen; activo: boolean; onClick: () => void }) {
@@ -473,7 +473,7 @@ function ItemPaciente({ item, activo, onClick }: { item: InasistenciaPacienteRes
       )}
       <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium text-slate-500 dark:text-ink-black-300">
         {item.riesgo_nivel === "ALTO" && (
-          <span className="inline-flex shrink-0 items-center gap-1 font-bold text-red-600 dark:text-red-300">
+          <span className="inline-flex shrink-0 items-center gap-1 font-bold text-slate-900 dark:text-white">
             <FiAlertTriangle size={10} aria-hidden="true" /> Riesgo alto
           </span>
         )}
@@ -597,7 +597,7 @@ function Detalle({
             ))
           ) : (
             <Dato label="Teléfono">
-              <span className="text-amber-700 dark:text-amber-300">Sin teléfono registrado</span>
+              <span className="font-bold text-slate-900 dark:text-white">Sin teléfono registrado</span>
             </Dato>
           )}
           <Dato label="Responsable">{item.kine_nombre || "Sin responsable"}</Dato>
@@ -696,12 +696,12 @@ function TarjetaRiesgo({ item }: { item: InasistenciaPacienteResumen }) {
   return (
     <section
       aria-label="Riesgo de abandono"
-      className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 dark:border-red-500/30 dark:bg-red-500/10"
+      className="rounded-xl border border-slate-300 bg-slate-50 px-4 py-3 dark:border-ink-black-500 dark:bg-ink-black-900/60"
     >
       <div className="flex items-start gap-3">
-        <FiAlertTriangle size={16} className="mt-0.5 shrink-0 text-red-600 dark:text-red-300" aria-hidden="true" />
+        <FiAlertTriangle size={16} className="mt-0.5 shrink-0 text-slate-900 dark:text-white" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-2 text-[13px] font-extrabold text-red-800 dark:text-red-100">
+          <p className="flex flex-wrap items-center gap-x-2 text-[13px] font-extrabold text-slate-900 dark:text-white">
             {item.no_justificadas >= 2 ? `${item.no_justificadas} inasistencias sin justificar` : "Riesgo de abandono"}
             {nivel && (
               <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wide ${nivel.chip}`}>
@@ -713,13 +713,13 @@ function TarjetaRiesgo({ item }: { item: InasistenciaPacienteResumen }) {
           {item.riesgo_factores.length > 0 && (
             <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Factores de riesgo">
               {item.riesgo_factores.map((f) => (
-                <li key={f} className="rounded-full bg-white/80 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-500/15 dark:text-red-100">
+                <li key={f} className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-100">
                   {f}
                 </li>
               ))}
             </ul>
           )}
-          <p className="mt-2 text-[12px] font-medium text-red-700/90 dark:text-red-200/90">
+          <p className="mt-2 text-[12px] font-medium text-slate-600 dark:text-ink-black-200">
             {item.no_justificadas > 0
               ? "Contacta al paciente y justifica sus faltas. Si no hay motivo y no responde, evalúa el egreso por abandono desde Ver ficha."
               : "Contacta al paciente y confirma que sigue interesado. Si no responde, evalúa el egreso por abandono desde Ver ficha."}
@@ -732,7 +732,7 @@ function TarjetaRiesgo({ item }: { item: InasistenciaPacienteResumen }) {
 
 const TONOS_ACCION = {
   azul: "border-blue-500 bg-blue-500 text-white hover:bg-blue-600 [&_.detalle]:text-blue-50",
-  verde: "border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-50 dark:border-emerald-500/40 dark:bg-ink-black-800 dark:text-emerald-200 dark:hover:bg-emerald-500/10",
+  verde: "border-slate-300 bg-white text-slate-900 hover:bg-slate-50 dark:border-ink-black-500 dark:bg-ink-black-800 dark:text-white dark:hover:bg-ink-black-700",
   gris: "border-slate-200 bg-white text-slate-800 hover:bg-slate-50 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-100 dark:hover:bg-ink-black-700",
 } as const;
 
@@ -816,7 +816,7 @@ function FilaInasistencia({
     <li
       id={`inasistencia-${d.id}`}
       className={`scroll-my-3 rounded-xl border px-4 py-3 transition-colors ${
-        editando ? "border-emerald-300 bg-emerald-50/40 dark:border-emerald-500/40 dark:bg-emerald-500/5" : "border-slate-200 dark:border-ink-black-600"
+        editando ? "border-slate-400 bg-slate-50 dark:border-ink-black-400 dark:bg-ink-black-900/60" : "border-slate-200 dark:border-ink-black-600"
       }`}
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -825,8 +825,8 @@ function FilaInasistencia({
         <span
           className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
             d.justificada
-              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-200"
-              : "bg-red-50 text-red-700 dark:bg-red-500/15 dark:text-red-200"
+              ? "bg-slate-100 text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200"
+              : "bg-slate-900 text-white dark:bg-white dark:text-ink-black-900"
           }`}
         >
           {d.justificada ? "Justificada" : "Sin justificar"}
@@ -852,7 +852,7 @@ function FilaInasistencia({
               <button
                 type="button"
                 onClick={() => onEditar(true)}
-                className="inline-flex h-7 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                className="inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold bg-slate-900 text-white hover:bg-slate-700 dark:bg-white dark:text-ink-black-900 dark:hover:bg-ink-black-100"
               >
                 <FiCheck size={12} aria-hidden="true" /> Justificar
               </button>
@@ -930,8 +930,8 @@ function EditorMotivo({
             onClick={() => setMotivo(m)}
             className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
               motivo === m
-                ? "border-emerald-500 bg-emerald-500 text-white"
-                : "border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:text-emerald-700 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200"
+                ? "border-slate-900 bg-slate-900 text-white dark:border-white dark:bg-white dark:text-ink-black-900"
+                : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-900 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200"
             }`}
           >
             {m}
@@ -954,7 +954,7 @@ function EditorMotivo({
           type="button"
           onClick={() => onGuardar(motivo)}
           disabled={guardando || !motivo.trim()}
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-[12px] font-bold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[12px] font-bold bg-slate-900 text-white hover:bg-slate-700 dark:bg-white dark:text-ink-black-900 dark:hover:bg-ink-black-100 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <FiCheck size={13} aria-hidden="true" />
           {guardando ? "Guardando…" : luegoAgendar ? (faltan > 1 ? "Justificar y seguir" : "Justificar y agendar") : yaJustificada ? "Guardar motivo" : "Justificar"}

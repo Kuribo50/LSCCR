@@ -9,6 +9,7 @@ from rest_framework.test import APITestCase
 from apps.usuarios.models import Usuario
 
 from .models import (
+    ActividadGrupal,
     InasistenciaPaciente,
     LlamadoPaciente,
     MovimientoPaciente,
@@ -1330,7 +1331,15 @@ class ActividadGrupalTests(APITestCase):
 
 
 class GrupoPacientesTests(ActividadGrupalTests):
-    """Reutiliza los usuarios y pacientes de ActividadGrupalTests."""
+    """Reutiliza los usuarios y pacientes de ActividadGrupalTests.
+
+    Los grupos solo los crea el profesional encargado: aquí `kine` lo es.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.kine.es_encargado = True
+        self.kine.save(update_fields=["es_encargado"])
 
     def test_kine_crea_grupo_agrega_y_quita_miembros(self):
         self.client.force_authenticate(self.kine)
@@ -1418,6 +1427,164 @@ class GrupoPacientesTests(ActividadGrupalTests):
         editado = next(m for m in data["movimientos"] if m["tipo"] == "EDITADO")
         self.assertIn("Columna Martes", editado["descripcion"])
         self.assertEqual(len(data["actividades"]), 1)
+
+
+class GruposCompartidosTests(ActividadGrupalTests):
+    """Grupos administrados por varios profesionales y avisos de choque al citar."""
+
+    def setUp(self):
+        super().setUp()
+        self.encargado = Usuario.objects.create_user(
+            rut="66666666-6", password="x", nombre="Encargada", rol=Usuario.Rol.KINE, es_encargado=True
+        )
+        self.tercero = Usuario.objects.create_user(rut="77777777-7", password="x", nombre="Kine Tres", rol=Usuario.Rol.KINE)
+
+    def crear_grupo(self, **extra):
+        self.client.force_authenticate(self.encargado)
+        datos = {"nombre": "Columna", "responsable": self.kine.id, "profesionales": [self.otro_kine.id], **extra}
+        return self.client.post("/api/grupos-pacientes/", datos, format="json")
+
+    def test_solo_el_encargado_crea_grupos(self):
+        self.client.force_authenticate(self.kine)
+        r = self.client.post("/api/grupos-pacientes/", {"nombre": "Columna"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+        creado = self.crear_grupo()
+        self.assertEqual(creado.status_code, status.HTTP_201_CREATED, creado.data)
+        self.assertTrue(creado.data["compartido"])
+        self.assertEqual([p["nombre"] for p in creado.data["profesionales_detalle"]], ["Kine Dos"])
+        self.assertEqual(creado.data["responsable_nombre"], "Kine Uno")
+
+    def test_profesional_del_grupo_agrega_pacientes_pero_no_edita_el_grupo(self):
+        gid = self.crear_grupo(paciente_ids=[self.p1.id]).data["id"]
+        self.client.force_authenticate(self.otro_kine)
+        detalle = self.client.get(f"/api/grupos-pacientes/{gid}/")
+        self.assertEqual(detalle.status_code, status.HTTP_200_OK)
+        self.assertTrue(detalle.data["puede_trabajar"])
+        self.assertFalse(detalle.data["puede_configurar"])
+        # Agrega un paciente de su propia cartera al grupo compartido.
+        r = self.client.post(f"/api/grupos-pacientes/{gid}/agregar/", {"paciente_ids": [self.ajeno.id]}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        self.assertEqual(r.data["total_miembros"], 2)
+        # Nombre, profesionales y archivar quedan para el encargado.
+        editar = self.client.patch(f"/api/grupos-pacientes/{gid}/", {"nombre": "Otro"}, format="json")
+        self.assertEqual(editar.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_encargado_agrega_profesionales_y_un_tercero_no_ve_el_grupo(self):
+        gid = self.crear_grupo().data["id"]
+        self.client.force_authenticate(self.tercero)
+        self.assertEqual(self.client.get(f"/api/grupos-pacientes/{gid}/").status_code, status.HTTP_404_NOT_FOUND)
+        self.client.force_authenticate(self.encargado)
+        r = self.client.patch(
+            f"/api/grupos-pacientes/{gid}/", {"profesionales": [self.otro_kine.id, self.tercero.id]}, format="json"
+        )
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        self.client.force_authenticate(self.tercero)
+        self.assertEqual(self.client.get(f"/api/grupos-pacientes/{gid}/").status_code, status.HTTP_200_OK)
+        historial = self.client.get(f"/api/grupos-pacientes/{gid}/historial/").data["movimientos"]
+        self.assertTrue(any("Kine Tres" in m["descripcion"] for m in historial))
+
+    def test_encargado_edita_un_grupo_creado_por_otro(self):
+        self.client.force_authenticate(self.admin)
+        gid = self.client.post(
+            "/api/grupos-pacientes/", {"nombre": "Del admin", "responsable": self.kine.id}, format="json"
+        ).data["id"]
+        self.client.force_authenticate(self.encargado)
+        # Reenvía los miembros (de otras carteras) al guardar, como hace el formulario.
+        r = self.client.patch(
+            f"/api/grupos-pacientes/{gid}/",
+            {"profesionales": [self.otro_kine.id], "paciente_ids": [self.p1.id, self.ajeno.id]},
+            format="json",
+        )
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        self.assertTrue(r.data["compartido"])
+        self.assertEqual(r.data["total_miembros"], 2)
+
+    def test_profesional_del_grupo_crea_actividad_y_uno_ajeno_no(self):
+        gid = self.crear_grupo(paciente_ids=[self.p1.id]).data["id"]
+        payload = {**self.payload([self.p1.id]), "grupo": gid}
+        self.client.force_authenticate(self.otro_kine)
+        r = self.client.post("/api/actividades-grupales/", payload, format="json")
+        self.assertEqual(r.status_code, status.HTTP_201_CREATED, r.data)
+        self.client.force_authenticate(self.tercero)
+        r = self.client.post("/api/actividades-grupales/", payload, format="json")
+        self.assertEqual(r.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_verificar_avisa_choques_y_otras_condiciones(self):
+        # Lunes próximo a las 10:00 (hora local).
+        hoy = timezone.localdate()
+        lunes = hoy + timedelta(days=(7 - hoy.weekday()) or 7)
+        diez = timezone.make_aware(datetime.combine(lunes, datetime.min.time()).replace(hour=10))
+        ActividadGrupal.objects.create(nombre="Taller previo", fecha_hora=diez, duracion_minutos=60, responsable=self.kine)
+        # p1 va a la actividad y tiene su cita a esa hora; p2 (no va) es una cita del mismo kine.
+        for p in (self.p1, self.p2):
+            p.proxima_atencion = diez + timedelta(minutes=30)
+            p.save(update_fields=["proxima_atencion"])
+        self.client.force_authenticate(self.kine)
+        r = self.client.post(
+            "/api/actividades-grupales/verificar/",
+            {
+                "fecha_hora": (diez + timedelta(minutes=15)).isoformat(),
+                "duracion_minutos": 60,
+                "paciente_ids": [self.p1.id, self.pendiente.id],
+            },
+            format="json",
+        )
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        tipos = {a["tipo"] for a in r.data["avisos"]}
+        self.assertIn("PROFESIONAL_ACTIVIDAD", tipos)
+        self.assertIn("PROFESIONAL_CITA", tipos)
+        self.assertIn("PACIENTE_CITA", tipos)
+        self.assertIn("PACIENTE_NO_INGRESADO", tipos)
+        # Un domingo a las 20:00 avisa por día y por horario.
+        domingo = timezone.make_aware(datetime.combine(lunes + timedelta(days=6), datetime.min.time()).replace(hour=20))
+        r = self.client.post(
+            "/api/actividades-grupales/verificar/",
+            {"fecha_hora": domingo.isoformat(), "duracion_minutos": 60, "paciente_ids": []},
+            format="json",
+        )
+        self.assertEqual({a["tipo"] for a in r.data["avisos"]}, {"FIN_DE_SEMANA", "FUERA_DE_HORARIO"})
+
+
+class LugaresActividadTests(ActividadGrupalTests):
+    """Catálogo de lugares: todos listan y agregan; el encargado corrige y elimina."""
+
+    def setUp(self):
+        super().setUp()
+        self.encargado = Usuario.objects.create_user(
+            rut="88888888-8", password="x", nombre="Encargada", rol=Usuario.Rol.KINE, es_encargado=True
+        )
+        self.url = "/api/lugares-actividad/"
+
+    def test_crear_actividad_suma_su_lugar_y_agregar_no_repite(self):
+        self.client.force_authenticate(self.kine)
+        self.client.post("/api/actividades-grupales/", {**self.payload([self.p1.id]), "lugar": "Gimnasio  CCR"}, format="json")
+        lista = self.client.get(self.url).data
+        self.assertEqual([(l["nombre"], l["usos"]) for l in lista], [("Gimnasio CCR", 1)])
+        repetido = self.client.post(self.url, {"nombre": "gimnasio ccr"}, format="json")
+        self.assertEqual(repetido.status_code, status.HTTP_200_OK)
+        nuevo = self.client.post(self.url, {"nombre": "Sala multiuso"}, format="json")
+        self.assertEqual(nuevo.status_code, status.HTTP_201_CREATED)
+
+    def test_solo_el_encargado_corrige_y_al_corregir_cambia_las_actividades(self):
+        self.client.force_authenticate(self.kine)
+        self.client.post("/api/actividades-grupales/", {**self.payload([self.p1.id]), "lugar": "Gimnacio"}, format="json")
+        lugar = self.client.get(self.url).data[0]
+        self.assertEqual(
+            self.client.patch(f"{self.url}{lugar['id']}/", {"nombre": "Gimnasio"}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(self.client.delete(f"{self.url}{lugar['id']}/").status_code, status.HTTP_403_FORBIDDEN)
+        self.client.force_authenticate(self.encargado)
+        r = self.client.patch(f"{self.url}{lugar['id']}/", {"nombre": "Gimnasio"}, format="json")
+        self.assertEqual(r.status_code, status.HTTP_200_OK, r.data)
+        self.assertEqual(r.data["actividades_actualizadas"], 1)
+        self.assertEqual(ActividadGrupal.objects.get().lugar, "Gimnasio")
+        # Corregir hacia uno que ya existe los une.
+        otro = self.client.post(self.url, {"nombre": "Patio"}, format="json").data
+        unido = self.client.patch(f"{self.url}{otro['id']}/", {"nombre": "gimnasio"}, format="json").data
+        self.assertTrue(unido["unido"])
+        self.assertEqual([l["nombre"] for l in self.client.get(self.url).data], ["Gimnasio"])
+        self.assertEqual(self.client.delete(f"{self.url}{unido['id']}/").status_code, status.HTTP_204_NO_CONTENT)
 
 
 class ProfesionalEncargadoTests(APITestCase):

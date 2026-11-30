@@ -8,7 +8,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from apps.usuarios.models import Usuario
@@ -69,6 +69,8 @@ from .services import (
     validar_transicion_estado,
 )
 from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
+from .lugares import registrar_lugar
+from .grupos import filtro_grupos_visibles, profesionales_del_grupo, puede_configurar_grupos, trabaja_en_grupo, verificar_actividad
 from .utils import normalizar_rut
 
 logger = logging.getLogger(__name__)
@@ -1763,10 +1765,14 @@ class ActividadGrupalViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
+        grupo = serializer.validated_data.get("grupo")
+        if grupo is not None and not trabaja_en_grupo(user, grupo):
+            raise PermissionDenied("Solo los profesionales del grupo pueden citarlo a una actividad.")
         responsable = serializer.validated_data.get("responsable")
         if user.rol == Usuario.Rol.KINE or responsable is None:
             responsable = user
         actividad = serializer.save(creado_por=user, responsable=responsable)
+        registrar_lugar(actividad.lugar)
         if actividad.grupo_id:
             fecha = timezone.localtime(actividad.fecha_hora)
             registrar_movimiento_grupo(
@@ -1778,9 +1784,42 @@ class ActividadGrupalViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
 
     def perform_update(self, serializer):
         if self.request.user.rol == Usuario.Rol.KINE:
-            serializer.save(responsable=serializer.instance.responsable)
+            actividad = serializer.save(responsable=serializer.instance.responsable)
         else:
-            serializer.save()
+            actividad = serializer.save()
+        registrar_lugar(actividad.lugar)
+
+    @action(detail=False, methods=["post"], url_path="verificar")
+    def verificar(self, request):
+        """Avisos para una actividad antes de guardarla: choques de horario y otras condiciones.
+
+        Recibe `fecha_hora`, `duracion_minutos`, `paciente_ids`, y opcionalmente
+        `responsable`, `profesional_ids`, `grupo` y `excluir` (id al editar). No bloquea.
+        """
+        datos = request.data
+        try:
+            fecha_hora = datetime.fromisoformat(str(datos.get("fecha_hora", "")).replace("Z", "+00:00"))
+        except ValueError:
+            return Response({"detail": "Fecha y hora inválidas."}, status=status.HTTP_400_BAD_REQUEST)
+        if timezone.is_naive(fecha_hora):
+            fecha_hora = timezone.make_aware(fecha_hora)
+        try:
+            duracion = int(datos.get("duracion_minutos") or 60)
+            pacientes = [int(i) for i in datos.get("paciente_ids") or []]
+            profesionales = {int(i) for i in datos.get("profesional_ids") or []}
+            responsable = int(datos.get("responsable") or request.user.id)
+        except (TypeError, ValueError):
+            return Response({"detail": "Datos inválidos."}, status=status.HTTP_400_BAD_REQUEST)
+        grupo = GrupoPacientes.objects.filter(id=datos.get("grupo")).first() if datos.get("grupo") else None
+        avisos = verificar_actividad(
+            fecha_hora=fecha_hora,
+            duracion_minutos=duracion,
+            profesional_ids={responsable, *profesionales},
+            paciente_ids=pacientes,
+            grupo=grupo,
+            excluir_id=datos.get("excluir"),
+        )
+        return Response({"avisos": avisos})
 
     @action(detail=False, methods=["get"], url_path="profesionales")
     def profesionales(self, request):
@@ -1830,11 +1869,12 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
 
     def get_queryset(self):
         qs = GrupoPacientes.objects.select_related("responsable").prefetch_related(
-            "miembros__paciente__kine_asignado"
+            "miembros__paciente__kine_asignado", "profesionales"
         )
         user = self.request.user
         if user.rol == Usuario.Rol.KINE:
-            qs = qs.filter(Q(responsable=user) | Q(creado_por=user))
+            # El encargado ve todos; el resto, los grupos donde participa (también compartidos).
+            qs = qs.filter(filtro_grupos_visibles(user)).distinct()
         params = self.request.query_params
         if self.action == "list" and params.get("incluir_inactivos") not in {"1", "true"}:
             qs = qs.filter(activo=True)
@@ -1846,9 +1886,9 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         user = self.request.user
-        responsable = serializer.validated_data.get("responsable")
-        if user.rol == Usuario.Rol.KINE or responsable is None:
-            responsable = user
+        if not puede_configurar_grupos(user):
+            raise PermissionDenied("Solo el profesional encargado puede crear grupos.")
+        responsable = serializer.validated_data.get("responsable") or user
         grupo = serializer.save(creado_por=user, responsable=responsable)
         total = grupo.miembros.count()
         registrar_movimiento_grupo(
@@ -1856,8 +1896,17 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             f"{grupo.get_tipo_display()} con {total} paciente{'s' if total != 1 else ''}",
         )
 
+    def perform_destroy(self, instance):
+        if not puede_configurar_grupos(self.request.user):
+            raise PermissionDenied("Solo el profesional encargado puede eliminar grupos.")
+        instance.delete()
+
     def perform_update(self, serializer):
         user = self.request.user
+        if not puede_configurar_grupos(user):
+            raise PermissionDenied(
+                "Solo el profesional encargado edita el grupo. Puedes agregar pacientes y citarlo a actividades."
+            )
         grupo = serializer.instance
         antes = {
             "nombre": grupo.nombre,
@@ -1867,11 +1916,9 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             "responsable": grupo.responsable.nombre if grupo.responsable else None,
             "activo": grupo.activo,
             "miembros": set(grupo.miembros.values_list("paciente_id", flat=True)),
+            "profesionales": set(grupo.profesionales.values_list("nombre", flat=True)),
         }
-        if user.rol == Usuario.Rol.KINE:
-            grupo = serializer.save(responsable=grupo.responsable)
-        else:
-            grupo = serializer.save()
+        grupo = serializer.save()
 
         cambios = []
         if antes["nombre"] != grupo.nombre:
@@ -1885,6 +1932,13 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         responsable = grupo.responsable.nombre if grupo.responsable else None
         if antes["responsable"] != responsable:
             cambios.append(f"responsable: {responsable or 'sin responsable'}")
+        profesionales = set(grupo.profesionales.values_list("nombre", flat=True))
+        if antes["profesionales"] != profesionales:
+            cambios.append(
+                f"profesionales: {', '.join(sorted(profesionales)) or 'solo el responsable'}"
+                if profesionales
+                else "ya no es compartido"
+            )
         if cambios:
             registrar_movimiento_grupo(grupo, user, MovimientoGrupo.Tipo.EDITADO, (lambda t: t[:1].upper() + t[1:])("; ".join(cambios)))
 
@@ -1912,9 +1966,14 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="agregar")
     def agregar(self, request, pk=None):
         grupo = self.get_object()
+        if not trabaja_en_grupo(request.user, grupo):
+            raise PermissionDenied("No participas en este grupo.")
         serializer = MiembrosGrupoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        ids = validar_pacientes_para_grupo(serializer.validated_data["paciente_ids"], request)
+        # En un grupo compartido se pueden sumar pacientes de cualquiera de sus profesionales.
+        ids = validar_pacientes_para_grupo(
+            serializer.validated_data["paciente_ids"], request, kines_extra=profesionales_del_grupo(grupo)
+        )
         nuevos = set(ids) - set(grupo.miembros.values_list("paciente_id", flat=True))
         GrupoPacientesSerializer.guardar_miembros(grupo, ids, reemplazar=False)
         if nuevos:
@@ -1924,6 +1983,8 @@ class GrupoPacientesViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["post"], url_path="quitar")
     def quitar(self, request, pk=None):
         grupo = self.get_object()
+        if not trabaja_en_grupo(request.user, grupo):
+            raise PermissionDenied("No participas en este grupo.")
         serializer = MiembrosGrupoSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         quitar = grupo.miembros.filter(paciente_id__in=serializer.validated_data["paciente_ids"])

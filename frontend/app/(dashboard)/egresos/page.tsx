@@ -10,10 +10,12 @@ import { useAuth } from '@/lib/auth-context'
 import { api } from '@/lib/api'
 import { unwrapResults } from '@/lib/swr'
 import type { Estado, Paciente, PaginatedResponse } from '@/lib/types'
-import { CATEGORIA_LABELS, ESTADO_LABELS } from '@/lib/types'
+import { CATEGORIA_LABELS, ESTADO_LABELS, PRIORIDAD_LABELS } from '@/lib/types'
 import FichaPaciente from '@/components/FichaPaciente'
-import BadgePrioridad from '@/components/BadgePrioridad'
-import BadgeEstado from '@/components/BadgeEstado'
+import NivelNeutro from '@/components/NivelNeutro'
+import SectorBadge from '@/components/SectorBadge'
+import EncabezadoFiltrable, { useFiltrosColumna, type ColumnaFiltrable } from '@/components/FiltroEncabezado'
+import { TONO_CATEGORIA } from '@/components/AgendaGrid'
 import EmptyState from '@/components/EmptyState'
 import MenuAcciones from '@/components/MenuAcciones'
 import FiltroPildoras from '@/components/FiltroPildoras'
@@ -82,6 +84,27 @@ function calcularDiferenciaDias(
   if (diffMs < 0) return 0
   return Math.floor(diffMs / 86400000)
 }
+
+const NIVEL_GRAVEDAD = { ALTA: 3, MEDIANA: 2, MODERADA: 1, LICENCIA_MEDICA: 0 } as const
+
+const fechaEgreso = (p: Paciente) =>
+  p.fecha_egreso ? new Date(`${p.fecha_egreso}T00:00:00`).toLocaleDateString('es-CL') : 'Sin fecha'
+
+/** Columnas con filtro en el encabezado: el valor es lo que se ve en la celda. */
+const COLUMNAS_FILTRO: ColumnaFiltrable<Paciente>[] = [
+  { id: 'nombre', valor: (p) => toCapitalizedWords(p.nombre) },
+  { id: 'rut', valor: (p) => formatearRut(p.rut) },
+  { id: 'responsable', valor: (p) => toCapitalizedWords(p.responsable_nombre ?? p.kine_asignado_nombre ?? 'Sin asignar') },
+  { id: 'sector', valor: (p) => p.sector_cesfam || '—' },
+  { id: 'sector_oficial', valor: (p) => p.sector_oficial || '—' },
+  { id: 'diagnostico', valor: (p) => p.diagnostico || 'Sin diagnóstico' },
+  { id: 'gravedad', valor: (p) => PRIORIDAD_LABELS[p.prioridad] ?? p.prioridad },
+  { id: 'categoria', valor: (p) => toCapitalizedWords(CATEGORIA_LABELS[p.categoria] ?? p.categoria) },
+  { id: 'tipo', valor: (p) => ESTADO_LABELS[p.estado] ?? p.estado },
+  { id: 'fecha', valor: fechaEgreso },
+  { id: 'observacion', valor: (p) => (esFallecido(p) ? 'Fallecido' : p.observaciones ? 'Con observación' : 'Sin observación') },
+  { id: 'dias', valor: (p) => `${calcularDiasAtendido(p)}d` },
+]
 
 function calcularDiasAtendido(paciente: Paciente) {
   if (!paciente.fecha_ingreso) return paciente.dias_en_lista
@@ -190,6 +213,10 @@ export default function EgresosPage() {
         .sort((a, b) => calcularDiasAtendido(b) - calcularDiasAtendido(a)),
     [pacientesBaseFiltrados, filtroEstado],
   )
+
+  // Filtros en el encabezado de cada columna, sobre lo que dejan los filtros de arriba.
+  const filtrosColumna = useFiltrosColumna(pacientesFiltrados, COLUMNAS_FILTRO)
+  const filasTabla = filtrosColumna.filtradas
 
   const resumenEgresos = useMemo(
     () =>
@@ -385,10 +412,10 @@ export default function EgresosPage() {
       <section className="grid grid-cols-2 gap-2 lg:grid-cols-5">
         {[
           { label: 'Egresos en la vista', valor: indicadores.total, tono: 'text-slate-900 dark:!text-white' },
-          { label: 'Alta médica', valor: `${indicadores.altasPct}%`, tono: 'text-blue-700 dark:!text-ink-black-100' },
+          { label: 'Alta médica', valor: `${indicadores.altasPct}%`, tono: 'text-slate-900 dark:!text-white' },
           { label: 'Días promedio de atención', valor: indicadores.promedioDias, tono: 'text-slate-900 dark:!text-white' },
-          { label: 'Abandonos', valor: indicadores.abandonos, tono: 'text-amber-700' },
-          { label: 'Fallecidos', valor: indicadores.fallecidos, tono: 'text-red-700' },
+          { label: 'Abandonos', valor: indicadores.abandonos, tono: 'text-slate-900 dark:!text-white' },
+          { label: 'Fallecidos', valor: indicadores.fallecidos, tono: 'text-slate-900 dark:!text-white' },
         ].map((kpi) => (
           <div key={kpi.label} className="ccr-panel rounded-2xl px-4 py-3">
             <p className={`text-2xl font-extrabold tabular-nums leading-none ${kpi.tono}`}>{kpi.valor}</p>
@@ -426,45 +453,45 @@ export default function EgresosPage() {
               <thead className="sticky top-0 z-10">
                 <tr className="ccr-table-head border-b border-gray-200 bg-gray-50/80 dark:border-[#262626] dark:bg-[#202020]">
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Paciente
+                    <EncabezadoFiltrable label="Paciente" opciones={filtrosColumna.opciones("nombre")} seleccion={filtrosColumna.filtros["nombre"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("nombre", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    RUT
+                    <EncabezadoFiltrable label="RUT" opciones={filtrosColumna.opciones("rut")} seleccion={filtrosColumna.filtros["rut"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("rut", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Responsable CCR
+                    <EncabezadoFiltrable label="Responsable CCR" opciones={filtrosColumna.opciones("responsable")} seleccion={filtrosColumna.filtros["responsable"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("responsable", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Sector
+                    <EncabezadoFiltrable label="Sector" opciones={filtrosColumna.opciones("sector")} seleccion={filtrosColumna.filtros["sector"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("sector", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Sector territorial
+                    <EncabezadoFiltrable label="Sector territorial" opciones={filtrosColumna.opciones("sector_oficial")} seleccion={filtrosColumna.filtros["sector_oficial"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("sector_oficial", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Diagnóstico
+                    <EncabezadoFiltrable label="Diagnóstico" opciones={filtrosColumna.opciones("diagnostico")} seleccion={filtrosColumna.filtros["diagnostico"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("diagnostico", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Gravedad
+                    <EncabezadoFiltrable label="Gravedad" opciones={filtrosColumna.opciones("gravedad")} seleccion={filtrosColumna.filtros["gravedad"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("gravedad", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Categoría
+                    <EncabezadoFiltrable label="Categoría" opciones={filtrosColumna.opciones("categoria")} seleccion={filtrosColumna.filtros["categoria"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("categoria", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Tipo egreso
+                    <EncabezadoFiltrable label="Tipo egreso" opciones={filtrosColumna.opciones("tipo")} seleccion={filtrosColumna.filtros["tipo"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("tipo", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Fecha egreso
+                    <EncabezadoFiltrable label="Fecha egreso" opciones={filtrosColumna.opciones("fecha")} seleccion={filtrosColumna.filtros["fecha"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("fecha", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-left font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Observación operativa
+                    <EncabezadoFiltrable label="Observación operativa" opciones={filtrosColumna.opciones("observacion")} seleccion={filtrosColumna.filtros["observacion"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("observacion", v)} />
                   </th>
                   <th className="border-r border-gray-200 px-2 py-1.5 text-center font-semibold text-gray-700 dark:border-[#262626] dark:text-ink-black-100">
-                    Días
+                    <EncabezadoFiltrable label="Días" alinear="center" opciones={filtrosColumna.opciones("dias")} seleccion={filtrosColumna.filtros["dias"] ?? []} onCambiar={(v) => filtrosColumna.cambiar("dias", v)} />
                   </th>
                 </tr>
               </thead>
               <tbody className="ccr-stagger">
-                {pacientesFiltrados.length === 0 ? (
+                {filasTabla.length === 0 ? (
                   <tr className="bg-white dark:bg-[#151515]">
                     <td colSpan={12} className="h-[260px] border-r border-gray-100 px-4 py-6 align-middle dark:border-[#262626]">
                       <EmptyState
@@ -474,7 +501,7 @@ export default function EgresosPage() {
                       />
                     </td>
                   </tr>
-                ) : pacientesFiltrados.map((paciente) => {
+                ) : filasTabla.map((paciente) => {
                   const diasAtendido = calcularDiasAtendido(paciente)
 
                   return (
@@ -497,9 +524,7 @@ export default function EgresosPage() {
                         </div>
                       </td>
                       <td className="max-w-[150px] border-r border-gray-100 px-2 py-1 align-middle text-gray-600 dark:border-[#262626] dark:text-ink-black-200">
-                        <div className="truncate" title={paciente.sector_cesfam || '-'}>
-                          {paciente.sector_cesfam || '-'}
-                        </div>
+                        <SectorBadge sector={paciente.sector_cesfam || '-'} />
                       </td>
                       <td className="max-w-[150px] border-r border-gray-100 px-2 py-1 align-middle text-gray-600 dark:border-[#262626] dark:text-ink-black-200">
                         <div className="truncate" title={paciente.sector_oficial || '-'}>
@@ -512,26 +537,30 @@ export default function EgresosPage() {
                         </div>
                       </td>
                       <td className="border-r border-gray-100 px-2 py-1 align-middle dark:border-[#262626]">
-                        <BadgePrioridad prioridad={paciente.prioridad} />
+                        <NivelNeutro
+                          nivel={NIVEL_GRAVEDAD[paciente.prioridad] ?? 0}
+                          label={PRIORIDAD_LABELS[paciente.prioridad] ?? paciente.prioridad}
+                        />
                       </td>
                       <td className="border-r border-gray-100 px-2 py-1 align-middle text-gray-600 dark:border-[#262626] dark:text-ink-black-200">
-                        <span className="rounded-full border border-slate-100 bg-slate-50 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {toCapitalizedWords(CATEGORIA_LABELS[paciente.categoria] ?? paciente.categoria)}
+                        <span
+                          className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-md border px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:text-ink-black-100 ${TONO_CATEGORIA[paciente.categoria]?.bg ?? ''} ${TONO_CATEGORIA[paciente.categoria]?.border ?? 'border-slate-200'}`}
+                        >
+                          <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${TONO_CATEGORIA[paciente.categoria]?.dot ?? 'bg-slate-400'}`} />
+                          <span className="truncate">{toCapitalizedWords(CATEGORIA_LABELS[paciente.categoria] ?? paciente.categoria)}</span>
                         </span>
                       </td>
                       <td className="border-r border-gray-100 px-2 py-1 align-middle dark:border-[#262626]">
-                        <BadgeEstado estado={paciente.estado} />
+                        <span className="font-semibold text-slate-700 dark:text-ink-black-100">{ESTADO_LABELS[paciente.estado] ?? paciente.estado}</span>
                       </td>
                       <td className="whitespace-nowrap border-r border-gray-100 px-2 py-1 align-middle font-semibold text-gray-700 dark:border-[#262626] dark:text-white">
-                        {paciente.fecha_egreso
-                          ? new Date(`${paciente.fecha_egreso}T00:00:00`).toLocaleDateString('es-CL')
-                          : 'Sin fecha'}
+                        {fechaEgreso(paciente)}
                       </td>
                       <td className="max-w-[220px] border-r border-gray-100 px-2 py-1 align-middle text-gray-600 dark:border-[#262626] dark:text-ink-black-200">
                         <div className="flex items-center gap-1.5">
                           {esFallecido(paciente) && (
-                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700 dark:!bg-red-500/15 dark:!text-red-100">
-                              <FiAlertTriangle size={10} /> Fallecido
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-bold text-slate-900 dark:text-white">
+                              <FiAlertTriangle size={11} aria-hidden="true" /> Fallecido ·
                             </span>
                           )}
                           <span className="line-clamp-1" title={paciente.observaciones || ''}>
@@ -551,11 +580,16 @@ export default function EgresosPage() {
 
           <div className="flex flex-col gap-1 border-t border-gray-200 bg-gray-50/50 px-4 py-2 text-[11px] font-medium text-gray-600 dark:border-[#262626] dark:bg-[#0f0f10] dark:text-ink-black-200 sm:flex-row sm:items-center sm:justify-between">
             <p>
-              {pacientesFiltrados.length} egreso
-              {pacientesFiltrados.length !== 1 ? 's' : ''} en la tabla
+              {filasTabla.length} egreso
+              {filasTabla.length !== 1 ? 's' : ''} en la tabla
+              {filtrosColumna.activos > 0 && (
+                <button type="button" onClick={filtrosColumna.limpiar} className="ml-2 font-bold text-blue-700 hover:underline dark:text-blue-300">
+                  Quitar filtros de columnas ({filtrosColumna.activos})
+                </button>
+              )}
             </p>
             <p className="text-slate-500 dark:text-[color:var(--text-muted)]">
-              Mostrando {pacientesFiltrados.length} de {pacientes.length}
+              Mostrando {filasTabla.length} de {pacientes.length}
             </p>
           </div>
         </section>

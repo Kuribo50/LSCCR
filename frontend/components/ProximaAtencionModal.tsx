@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePosicionFlotante } from "@/lib/usePosicionFlotante";
 import type { Paciente, Usuario } from "@/lib/types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -332,7 +333,7 @@ function RelojDesplegable({
 const CAMPO_SELECTOR =
   "flex h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-slate-950/25";
 const DESPLEGABLE_SELECTOR =
-  "absolute left-0 top-[calc(100%+6px)] z-30 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800";
+  "overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800";
 
 /**
  * Los dos campos "Fecha" y "Hora" con su calendario y su reloj desplegables.
@@ -362,6 +363,9 @@ export function SelectorFechaHora({
   const horaRef = useRef<HTMLDivElement | null>(null);
   useCerrarFuera(abierto === "fecha", fechaRef, () => setAbierto(null));
   useCerrarFuera(abierto === "hora", horaRef, () => setAbierto(null));
+  // Flotan sobre el modal: no los recorta el scroll ni los tapa el pie.
+  const posicionFecha = usePosicionFlotante(abierto === "fecha", fechaRef, { ancho: 300, alto: 360 });
+  const posicionHora = usePosicionFlotante(abierto === "hora", horaRef, { ancho: 300, alto: 360, alinear: "right" });
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">
@@ -392,6 +396,7 @@ export function SelectorFechaHora({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.15 }}
+              style={posicionFecha}
               className={DESPLEGABLE_SELECTOR}
             >
               <CalendarioDesplegable
@@ -436,7 +441,8 @@ export function SelectorFechaHora({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -4 }}
               transition={{ duration: 0.15 }}
-              className={`${DESPLEGABLE_SELECTOR} sm:left-auto sm:right-0`}
+              style={posicionHora}
+              className={DESPLEGABLE_SELECTOR}
             >
               <RelojDesplegable
                 valor={hora}

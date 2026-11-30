@@ -71,10 +71,14 @@ export default function InfoHover({
     if (espera.current !== null) window.clearTimeout(espera.current);
     espera.current = null;
   }, []);
+  // Última posición del cursor sobre el elemento: solo cuenta si cambia entre dos
+  // eventos. Los movimientos que el navegador emite al cambiar la página bajo un
+  // cursor quieto repiten la misma posición, así que no abren la tarjeta.
+  const ultimaPos = useRef<{ x: number; y: number } | null>(null);
   const abrirConMouse = useCallback((e: React.MouseEvent) => {
-    // Los movimientos "sintéticos" que el navegador emite al cambiar la página
-    // bajo el cursor no tienen desplazamiento: esos no cuentan.
-    if (e.movementX === 0 && e.movementY === 0) return;
+    const previa = ultimaPos.current;
+    ultimaPos.current = { x: e.clientX, y: e.clientY };
+    if (!previa || (previa.x === e.clientX && previa.y === e.clientY)) return;
     if (abierto || espera.current !== null) return;
     espera.current = window.setTimeout(() => {
       espera.current = null;
@@ -83,6 +87,7 @@ export default function InfoHover({
   }, [abierto]);
   const cerrar = useCallback(() => {
     cancelarEspera();
+    ultimaPos.current = null;
     setAbierto(false);
   }, [cancelarEspera]);
   // Con teclado se abre al enfocar, pero no por un foco puesto con el mouse.

@@ -45,9 +45,9 @@ export const VISTAS_INASISTENCIAS = [
 
 /** Nivel de riesgo de abandono como categoría (no se muestra el puntaje interno). */
 export const NIVEL_RIESGO: Record<RiesgoNivel, { label: string; chip: string }> = {
-  ALTO: { label: "Riesgo alto", chip: "bg-red-600 text-white dark:bg-red-500" },
-  MEDIO: { label: "Riesgo medio", chip: "bg-amber-500 text-white dark:bg-amber-500" },
-  BAJO: { label: "Riesgo bajo", chip: "bg-emerald-600 text-white dark:bg-emerald-500" },
+  ALTO: { label: "Riesgo alto", chip: "bg-slate-900 text-white dark:bg-white dark:text-ink-black-900" },
+  MEDIO: { label: "Riesgo medio", chip: "border border-slate-400 bg-white text-slate-800 dark:border-ink-black-400 dark:bg-transparent dark:text-ink-black-100" },
+  BAJO: { label: "Riesgo bajo", chip: "bg-slate-100 text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200" },
 };
 
 /** Explicación común del riesgo de abandono (Inasistencias y Llamados). */

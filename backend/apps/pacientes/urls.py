@@ -2,6 +2,7 @@ from django.urls import include, path, re_path
 from rest_framework.routers import DefaultRouter
 
 from .diagnosticos import DiagnosticoViewSet
+from .lugares import LugarActividadViewSet
 from .views import (
     ActividadGrupalViewSet,
     GrupoPacientesViewSet,
@@ -16,6 +17,7 @@ router.register("pacientes", PacienteViewSet, basename="pacientes")
 router.register("actividades-grupales", ActividadGrupalViewSet, basename="actividades-grupales")
 router.register("grupos-pacientes", GrupoPacientesViewSet, basename="grupos-pacientes")
 router.register("diagnosticos", DiagnosticoViewSet, basename="diagnosticos")
+router.register("lugares-actividad", LugarActividadViewSet, basename="lugares-actividad")
 router.register("observaciones-paciente", ObservacionPacienteViewSet, basename="observaciones-paciente")
 
 urlpatterns = [

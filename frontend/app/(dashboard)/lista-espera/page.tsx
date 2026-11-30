@@ -59,9 +59,8 @@ import FilterPopover, {
   sortFilterValues,
 } from "@/components/FilterPopover";
 import dynamic from "next/dynamic";
-import BadgePrioridad from "@/components/BadgePrioridad";
-import BadgeRiesgo, { etiquetaRiesgo, ORDEN_RIESGO } from "@/components/BadgeRiesgo";
-import BadgeDias from "@/components/BadgeDias";
+import { etiquetaRiesgo, ORDEN_RIESGO } from "@/components/BadgeRiesgo";
+import NivelNeutro from "@/components/NivelNeutro";
 import LoaderKine from "@/components/LoaderKine";
 import EmptyState from "@/components/EmptyState";
 
@@ -150,6 +149,13 @@ const BASE_COLUMN_VISIBILITY: VisibilityState = {
   acciones: true,
 };
 
+/** Alto de cada fila: nombre + RUT en dos líneas apretadas, sin aire de sobra. */
+const ALTO_FILA = 44;
+
+/** Barras del indicador neutro de prioridad (Alta = 3). */
+const NIVEL_PRIORIDAD: Record<Prioridad, 0 | 1 | 2 | 3> = { ALTA: 3, MEDIANA: 2, MODERADA: 1, LICENCIA_MEDICA: 0 };
+const NIVEL_RIESGO_BARRAS: Record<RiesgoNivel, 1 | 2 | 3> = { ALTO: 3, MEDIO: 2, BAJO: 1 };
+
 const ALERTA_LABELS: Record<string, string> = {
   alta_sin_responsable: "Alta sin responsable",
   sobre_90_dias: "Más de 90 días",
@@ -206,7 +212,7 @@ function getCompactColumnSizing(isAdmin: boolean): Record<string, number> {
     prioridadLabel: 100,
     riesgoLabel: 92,
     categoriaLabel: 128,
-    dias_en_lista: 76,
+    dias_en_lista: 80,
   };
 }
 
@@ -656,8 +662,11 @@ export default function ListaEsperaPage() {
             <p className="truncate text-[13px] font-bold text-slate-950 dark:text-white">
               {info.getValue().toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (_m, sep: string, l: string) => sep + l.toUpperCase())}
             </p>
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] font-medium tabular-nums text-slate-500">
+            <p className="flex min-w-0 items-center gap-1.5 text-[11px] font-medium leading-4 tabular-nums text-slate-500">
               <span className="truncate">{info.row.original.rut}</span>
+              {info.row.original.estado === "RESCATE" && (
+                <span className="shrink-0 font-semibold text-slate-600 dark:text-ink-black-200">· Rescate</span>
+              )}
               <AlertaChip alerta={info.row.original.patient.alerta} />
             </p>
           </div>
@@ -766,9 +775,10 @@ export default function ListaEsperaPage() {
           PRIORIDAD_ORDER[a.original.prioridad] -
           PRIORIDAD_ORDER[b.original.prioridad],
         meta: { label: "Prioridad", filterable: true } satisfies ColumnMeta,
-        cell: (info) => (
-          <BadgePrioridad prioridad={info.row.original.prioridad} />
-        ),
+        cell: (info) => {
+          const p = info.row.original.prioridad;
+          return <NivelNeutro nivel={NIVEL_PRIORIDAD[p] ?? 0} label={PRIORIDAD_LABELS[p] ?? p} titulo={`Prioridad ${(PRIORIDAD_LABELS[p] ?? p).toLowerCase()}`} />;
+        },
       }),
       columnHelper.accessor("riesgoLabel", {
         header: "Riesgo",
@@ -781,7 +791,18 @@ export default function ListaEsperaPage() {
         sortingFn: (a, b) =>
           (a.original.riesgo ? ORDEN_RIESGO[a.original.riesgo] : 9) - (b.original.riesgo ? ORDEN_RIESGO[b.original.riesgo] : 9),
         meta: { label: "Riesgo de abandono", filterable: true } satisfies ColumnMeta,
-        cell: (info) => <BadgeRiesgo nivel={info.row.original.riesgo} factores={info.row.original.patient.riesgo_factores} />,
+        cell: (info) => {
+          const r = info.row.original.riesgo;
+          if (!r) return <span className="text-[12px] text-slate-400">—</span>;
+          const factores = info.row.original.patient.riesgo_factores ?? [];
+          return (
+            <NivelNeutro
+              nivel={NIVEL_RIESGO_BARRAS[r]}
+              label={etiquetaRiesgo(r)}
+              titulo={`Riesgo ${etiquetaRiesgo(r).toLowerCase()} de abandono${factores.length ? `: ${factores.join(", ")}` : ""}`}
+            />
+          );
+        },
       }),
       columnHelper.accessor("categoriaLabel", {
         header: "Categoría",
@@ -808,14 +829,24 @@ export default function ListaEsperaPage() {
         enableColumnFilter: true,
         filterFn: multiSelectFilter,
         enableResizing: true,
-        size: 88,
-        minSize: 76,
+        size: 80,
+        minSize: 68,
         meta: {
           label: "Días de espera",
           filterable: true,
           kind: "number",
         } satisfies ColumnMeta,
-        cell: (info) => <BadgeDias days={info.getValue()} />,
+        cell: (info) => {
+          const dias = info.getValue();
+          return (
+            <span
+              title={`${dias} días en lista de espera`}
+              className={`text-[12.5px] tabular-nums ${dias >= 180 ? "font-bold text-slate-900 dark:text-white" : "font-semibold text-slate-700 dark:text-ink-black-100"}`}
+            >
+              {dias} d
+            </span>
+          );
+        },
       }),
     ],
     [user?.rol],
@@ -862,7 +893,25 @@ export default function ListaEsperaPage() {
     getRowId: (row) => String(row.patient.id),
   });
 
-  const filteredRows = table.getFilteredRowModel().rows.length;
+  const filasVisibles = table.getFilteredRowModel().rows;
+  const filteredRows = filasVisibles.length;
+  // Resumen de lo que se ve (respeta búsqueda y filtros).
+  const resumen = (() => {
+    const dias = filasVisibles.map((r) => r.original.dias_en_lista).sort((a, b) => a - b);
+    const mediana = dias.length ? dias[Math.floor(dias.length / 2)] : 0;
+    const cuenta = (fn: (r: (typeof filasVisibles)[number]) => boolean) => filasVisibles.filter(fn).length;
+    return {
+      total: filteredRows,
+      alta: cuenta((r) => r.original.prioridad === "ALTA"),
+      riesgoAlto: cuenta((r) => r.original.riesgo === "ALTO"),
+      mediana,
+      masDe6Meses: cuenta((r) => r.original.dias_en_lista >= 180),
+      sinProfesional: cuenta((r) => !r.original.patient.kine_asignado),
+    };
+  })();
+  const filtroPrioridadAlta = quickFilters.prioridad.length === 1 && quickFilters.prioridad[0] === "ALTA";
+  const columnaRiesgo = table.getColumn("riesgoLabel");
+  const filtroRiesgoAlto = JSON.stringify(columnaRiesgo?.getFilterValue() ?? []) === JSON.stringify(["Alto"]);
   const categoriasConConteo = Array.from(
     pacientes.reduce((mapa, p) => mapa.set(p.categoria, (mapa.get(p.categoria) ?? 0) + 1), new Map<Categoria, number>()),
   ).sort((a, b) => b[1] - a[1]);
@@ -893,7 +942,7 @@ export default function ListaEsperaPage() {
   const rowVirtualizer = useVirtualizer({
     count: tableRows.length,
     getScrollElement: () => tableScrollRef.current,
-    estimateSize: () => 52,
+    estimateSize: () => ALTO_FILA,
     overscan: 10,
   });
   // Entrada escalonada de las primeras filas al cargar (como Grupos).
@@ -1204,6 +1253,19 @@ export default function ListaEsperaPage() {
         </div>
       </header>
 
+      {!error && hasHydrated && !loading && (
+        <ResumenEspera
+          resumen={resumen}
+          mostrarSinProfesional={user?.rol === "ADMIN" || !!user?.es_encargado}
+          filtroPrioridadAlta={filtroPrioridadAlta}
+          filtroRiesgoAlto={filtroRiesgoAlto}
+          onPrioridadAlta={() =>
+            setQuickFilters((prev) => ({ ...prev, prioridad: filtroPrioridadAlta ? [] : ["ALTA"] }))
+          }
+          onRiesgoAlto={() => columnaRiesgo?.setFilterValue(filtroRiesgoAlto ? undefined : ["Alto"])}
+        />
+      )}
+
       {error && (
         <EmptyState variant="error" compact message={error} />
       )}
@@ -1427,7 +1489,8 @@ export default function ListaEsperaPage() {
                         return (
                           <div
                             key={cell.id}
-                            className={`flex h-[52px] items-center overflow-hidden px-2 text-xs text-slate-700 dark:text-ink-black-200 sm:px-3 ${alignment}`}
+                            style={{ height: ALTO_FILA }}
+                            className={`flex items-center overflow-hidden px-2 text-xs text-slate-700 dark:text-ink-black-200 sm:px-3 ${alignment}`}
                           >
                             {flexRender(
                               cell.column.columnDef.cell,
@@ -1534,5 +1597,86 @@ export default function ListaEsperaPage() {
         }
       `}</style>
     </div>
+  );
+}
+
+// =============================================================================
+// Resumen
+// =============================================================================
+
+function ResumenEspera({
+  resumen,
+  mostrarSinProfesional,
+  filtroPrioridadAlta,
+  filtroRiesgoAlto,
+  onPrioridadAlta,
+  onRiesgoAlto,
+}: {
+  resumen: { total: number; alta: number; riesgoAlto: number; mediana: number; masDe6Meses: number; sinProfesional: number };
+  mostrarSinProfesional: boolean;
+  filtroPrioridadAlta: boolean;
+  filtroRiesgoAlto: boolean;
+  onPrioridadAlta: () => void;
+  onRiesgoAlto: () => void;
+}) {
+  const pct = (n: number) => (resumen.total ? `${Math.round((n / resumen.total) * 100)}% del total` : "—");
+  const celdas: { label: string; valor: string; detalle: string; activo?: boolean; onClick?: () => void; ayuda: string }[] = [
+    { label: "En espera", valor: resumen.total.toLocaleString("es-CL"), detalle: "con los filtros actuales", ayuda: "Pacientes que se ven en la tabla." },
+    {
+      label: "Prioridad alta",
+      valor: resumen.alta.toLocaleString("es-CL"),
+      detalle: pct(resumen.alta),
+      activo: filtroPrioridadAlta,
+      onClick: onPrioridadAlta,
+      ayuda: filtroPrioridadAlta ? "Quitar el filtro de prioridad alta" : "Ver solo prioridad alta",
+    },
+    {
+      label: "Riesgo alto",
+      valor: resumen.riesgoAlto.toLocaleString("es-CL"),
+      detalle: pct(resumen.riesgoAlto),
+      activo: filtroRiesgoAlto,
+      onClick: onRiesgoAlto,
+      ayuda: filtroRiesgoAlto ? "Quitar el filtro de riesgo alto" : "Ver solo riesgo alto de abandono",
+    },
+    { label: "Espera mediana", valor: `${resumen.mediana} d`, detalle: "la mitad espera más", ayuda: "La mitad espera menos que esto y la otra mitad, más." },
+    { label: "Más de 6 meses", valor: resumen.masDe6Meses.toLocaleString("es-CL"), detalle: pct(resumen.masDe6Meses), ayuda: "Pacientes con 180 días o más en lista." },
+    ...(mostrarSinProfesional
+      ? [{ label: "Sin profesional", valor: resumen.sinProfesional.toLocaleString("es-CL"), detalle: pct(resumen.sinProfesional), ayuda: "Aún no tienen responsable asignado." }]
+      : []),
+  ];
+  return (
+    <section
+      aria-label="Resumen de la lista de espera"
+      className="grid shrink-0 grid-cols-2 border-b border-slate-200 bg-slate-50/60 dark:border-ink-black-600 dark:bg-ink-black-900/40 sm:grid-cols-3 lg:grid-flow-col lg:auto-cols-fr lg:grid-cols-none"
+    >
+      {celdas.map((c) => {
+        const contenido = (
+          <>
+            <span className="block text-[10.5px] font-bold uppercase tracking-[0.08em] text-slate-500 dark:text-ink-black-300">{c.label}</span>
+            <span className="mt-0.5 block text-[20px] font-extrabold leading-tight tabular-nums text-slate-900 dark:text-white">{c.valor}</span>
+            <span className="block truncate text-[11px] font-medium text-slate-500 dark:text-ink-black-300">{c.detalle}</span>
+          </>
+        );
+        const base = "min-w-0 border-r border-slate-200 px-5 py-3 text-left last:border-r-0 dark:border-ink-black-600";
+        return c.onClick ? (
+          <button
+            key={c.label}
+            type="button"
+            onClick={c.onClick}
+            title={c.ayuda}
+            aria-pressed={c.activo}
+            className={`${base} outline-none transition-colors hover:bg-white focus-visible:bg-white dark:hover:bg-ink-black-800 ${
+              c.activo ? "bg-white shadow-[inset_0_-2px_0_0_theme(colors.slate.900)] dark:bg-ink-black-800 dark:shadow-[inset_0_-2px_0_0_white]" : ""
+            }`}
+          >
+            {contenido}
+          </button>
+        ) : (
+          <div key={c.label} className={base} title={c.ayuda}>
+            {contenido}
+          </div>
+        );
+      })}
+    </section>
   );
 }

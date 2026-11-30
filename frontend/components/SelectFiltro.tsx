@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePosicionFlotante } from "@/lib/usePosicionFlotante";
 import { AnimatePresence, motion } from "framer-motion";
 import { FiCheck, FiChevronDown, FiSearch } from "react-icons/fi";
 import { normalizeSearchText } from "@/lib/utils";
@@ -33,6 +34,7 @@ export default function SelectFiltro({
   const [abierto, setAbierto] = useState(false);
   const [busqueda, setBusqueda] = useState("");
   const ref = useRef<HTMLDivElement | null>(null);
+  const posicion = usePosicionFlotante(abierto, ref, { ancho: 220, alto: 300 });
   const activo = todos ? value !== todos.value : false;
   const lista = todos ? [todos, ...opciones] : opciones;
   const seleccion = lista.find((o) => o.value === value) ?? todos ?? { value: "", label: "Seleccionar" };
@@ -98,7 +100,8 @@ export default function SelectFiltro({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.12 }}
-            className="absolute left-0 right-0 top-[calc(100%+4px)] z-50 min-w-[220px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
+            style={posicion}
+            className="min-w-[220px] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-[0_18px_48px_-16px_rgba(22,24,27,0.35)] dark:border-ink-black-600 dark:bg-ink-black-800"
           >
             {opciones.length > 8 && (
               <div className="relative border-b border-slate-100 p-2 dark:border-ink-black-700">
