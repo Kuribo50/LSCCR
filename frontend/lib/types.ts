@@ -1002,3 +1002,23 @@ export interface ProblemaPaciente {
   notas_cierre: string;
   dias_espera: number;
 }
+
+export type TipoIngreso = "INGRESO" | "REINGRESO" | "OTRA_DERIVACION";
+
+/** Una línea de la lista de diagnósticos de la ficha. Espejo de `GET /pacientes/<id>/diagnosticos/`. */
+export interface LineaDiagnostico {
+  tipo: TipoIngreso;
+  diagnostico: string[];
+  categoria: string;
+  categoria_label: string;
+  fecha_derivacion: string | null;
+  fecha_ingreso: string | null;
+  fecha_egreso: string | null;
+  responsable: string;
+  responsable_id: number | null;
+  vigente: boolean;
+  estado: string;
+  estado_label: string;
+  /** Solo en "Otra derivación": id del problema para confirmar, tomar o cerrar. */
+  problema_id: number | null;
+}

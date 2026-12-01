@@ -75,3 +75,9 @@ describe("contarPorTomar y etiquetas", () => {
     });
   });
 });
+
+describe("accionesDisponibles acepta un objeto mínimo", () => {
+  it("basta con estado y responsable", () => {
+    expect(accionesDisponibles({ estado: "POR_TOMAR", kine_asignado: null }, kine)).toEqual(["tomar", "descartar"]);
+  });
+});

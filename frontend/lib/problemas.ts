@@ -13,7 +13,10 @@ export type AccionProblema = "confirmar" | "descartar" | "tomar" | "cerrar";
 type UsuarioProblema = { id?: number; rol: Rol; es_encargado?: boolean };
 
 /** Acciones que el usuario puede hacer sobre un problema según su estado (el backend las vuelve a validar). */
-export function accionesDisponibles(problema: ProblemaPaciente, user: UsuarioProblema | null | undefined): AccionProblema[] {
+export function accionesDisponibles(
+  problema: Pick<ProblemaPaciente, "estado" | "kine_asignado">,
+  user: UsuarioProblema | null | undefined,
+): AccionProblema[] {
   const acciones: AccionProblema[] = [];
   switch (problema.estado) {
     case "POR_CONFIRMAR":
