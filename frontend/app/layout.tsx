@@ -1,12 +1,14 @@
 import type { Metadata } from 'next'
-import { Montserrat } from 'next/font/google'
+import localFont from 'next/font/local'
 import { AuthProvider } from '@/lib/auth-context'
 import { ToastProvider } from '@/lib/toast-context'
 import './globals.css'
 
-const montserrat = Montserrat({
-  subsets: ['latin'],
+// Montserrat alojada en el proyecto: funciona sin internet (intranet) y no depende de Google Fonts.
+const montserrat = localFont({
+  src: './fonts/Montserrat-latin-variable.woff2',
   variable: '--font-montserrat',
+  weight: '100 900',
   display: 'swap',
 })
 
