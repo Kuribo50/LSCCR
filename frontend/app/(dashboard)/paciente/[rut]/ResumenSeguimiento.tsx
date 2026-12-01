@@ -82,7 +82,7 @@ export default function ResumenSeguimiento({
       </h2>
 
       <div className="space-y-4 p-4">
-        <div className="d-stats d-stats-vertical w-full border border-slate-100 bg-slate-50/70 shadow-none dark:border-ink-black-700 dark:bg-ink-black-900/40 sm:d-stats-horizontal">
+        <div className="d-stats !grid !grid-flow-row w-full grid-cols-2 gap-px overflow-hidden border border-slate-100 bg-slate-200/70 shadow-none dark:border-ink-black-700 dark:bg-ink-black-700 sm:grid-cols-4 [&>.d-stat]:min-w-0 [&>.d-stat]:!border-0 [&>.d-stat]:bg-slate-50 dark:[&>.d-stat]:bg-ink-black-900">
           <div className="d-stat px-4 py-3">
             <div className="d-stat-title text-xs">Llamados</div>
             <div className="d-stat-value !text-2xl !font-bold tabular-nums">{totalContactos}</div>

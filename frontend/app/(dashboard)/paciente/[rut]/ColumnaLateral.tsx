@@ -72,7 +72,7 @@ export default function ColumnaLateral({
   const nacimiento = fmtFecha(actual.fecha_nacimiento)
 
   return (
-    <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start" aria-label="Datos del paciente">
+    <aside className="order-first space-y-4 lg:order-none lg:sticky lg:top-4 lg:self-start" aria-label="Datos del paciente">
       <Tarjeta titulo="Paciente" icono={<FiUser size={15} />}>
         <Datos>
           <Dato
