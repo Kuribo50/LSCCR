@@ -62,7 +62,10 @@ def cargar_catalogo() -> dict[str, str]:
     """`{diagnóstico normalizado: categoría}` de todo el catálogo (una consulta)."""
     return {
         normalizar_diagnostico(diagnostico): categoria
-        for diagnostico, categoria in DiagnosticoCatalogo.objects.values_list("diagnostico", "categoria")
+        for diagnostico, categoria in DiagnosticoCatalogo.objects.exclude(
+            # "Mayor o igual 65" es un dato de edad y "No categorizado" no es una categoría que asignar.
+            categoria__in=[_C.MAS65.value, _C.BORRADOR.value]
+        ).values_list("diagnostico", "categoria")
     }
 
 
@@ -109,6 +112,14 @@ def clasificar_diagnostico(diagnostico: str, catalogo: dict[str, str] | None = N
             vistas.add(clasificacion.categoria)
             resultado.append(clasificacion)
     return resultado
+
+
+def categoria_principal(diagnostico: str, catalogo: dict[str, str] | None = None) -> str | None:
+    """Categoría de la primera línea que el catálogo o las reglas reconocen; None si ninguna."""
+    for clasificacion in _clasificar_lineas(diagnostico, catalogo):
+        if clasificacion.fuente in FUENTES_RECONOCIDAS:
+            return clasificacion.categoria
+    return None
 
 
 def categorias_reconocidas(diagnostico: str, catalogo: dict[str, str] | None = None) -> list[str]:

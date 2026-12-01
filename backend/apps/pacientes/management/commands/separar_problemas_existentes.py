@@ -15,6 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.pacientes.models import MovimientoPaciente, Paciente, ProblemaPaciente
+from apps.pacientes.categorias import cargar_catalogo
 from apps.pacientes.services import ESTADOS_FINALES, categorias_clinicas, separar_lineas_diagnostico
 
 MARCA_ALERTA = "varias categor"
@@ -55,9 +56,10 @@ class Command(BaseCommand):
             return
 
         self._escribir_respaldo(ruta, candidatos)
+        catalogo = cargar_catalogo()  # una sola lectura para todos los pacientes
         with transaction.atomic():
             for paciente, principal, otras in candidatos:
-                self._aplicar(paciente, principal, otras)
+                self._aplicar(paciente, principal, otras, catalogo)
         self.stdout.write(self.style.SUCCESS(f"Aplicado: {len(candidatos)} pacientes. Respaldo en {ruta}."))
 
     def _validar_respaldo(self, opts) -> Path:
@@ -78,9 +80,9 @@ class Command(BaseCommand):
             for paciente, _principal, _otras in candidatos:
                 escritor.writerow([paciente.rut, paciente.id, paciente.diagnostico, paciente.alerta])
 
-    def _aplicar(self, paciente: Paciente, principal: str, otras: list[str]) -> None:
+    def _aplicar(self, paciente: Paciente, principal: str, otras: list[str], catalogo: dict[str, str]) -> None:
         for linea in otras:
-            clinicas = categorias_clinicas(linea)
+            clinicas = categorias_clinicas(linea, catalogo)
             ProblemaPaciente.objects.create(
                 paciente=paciente,
                 diagnostico=linea,

@@ -314,3 +314,40 @@ class RecalcularCategoriasTests(TestCase):
         lineas = {fila["diagnostico_linea"]: (fila["categoria_propuesta"], fila["fuente"]) for fila in filas}
         self.assertEqual(lineas["ZZZ RARO"], ("OTROS_NEUROS", "POR_DEFECTO"))
         self.assertNotIn("LUMBAGO", lineas)
+
+
+class RecalcularPrimeraLineaReconocidaTests(TestCase):
+    """La categoría principal es la de la primera línea reconocida, no la primera sin más."""
+
+    def test_la_primera_linea_reconocida_decide_la_categoria(self):
+        DiagnosticoCatalogo.objects.create(diagnostico="LUMBAGO", categoria="LUMBAGOS")
+        paciente = crear_paciente(rut="777777777", edad=70, categoria="MAS65", diagnostico="ZZZ RARO\nLUMBAGO")
+        carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, carpeta, ignore_errors=True)
+        salida = StringIO()
+        call_command("recalcular_categorias", "--aplicar", "--respaldo", str(Path(carpeta) / "r.csv"), stdout=salida)
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.categoria, "LUMBAGOS")
+
+
+class CatalogoIgnoraCategoriasDeEdadTests(TestCase):
+    def test_una_fila_con_mayor_65_o_sin_categoria_no_se_usa(self):
+        DiagnosticoCatalogo.objects.create(diagnostico="ARTROSIS DE CADERA", categoria="MAS65")
+        DiagnosticoCatalogo.objects.create(diagnostico="RARO", categoria="BORRADOR")
+        self.assertEqual(cargar_catalogo(), {})
+        clasificacion = clasificar_linea("Artrosis de cadera")
+        self.assertEqual((clasificacion.categoria, clasificacion.fuente), ("OA_MENOS65", "REGLAS"))
+
+
+class CategoriasClinicasConCatalogoTests(TestCase):
+    def test_acepta_un_catalogo_y_no_consulta_la_base(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        with CaptureQueriesContext(connection) as consultas:
+            for _ in range(3):
+                self.assertEqual(
+                    services.categorias_clinicas("CERVICALGIA", catalogo={"CERVICALGIA": "OTROS_NEUROS"}),
+                    ["OTROS_NEUROS"],
+                )
+        self.assertEqual(len(consultas), 0)

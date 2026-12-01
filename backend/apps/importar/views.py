@@ -21,6 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.pacientes.exports import crear_excel_pacientes, excel_response
+from apps.pacientes.categorias import cargar_catalogo, categoria_principal
 from apps.pacientes.diagnosticos import registrar_diagnosticos
 from apps.pacientes.models import MovimientoPaciente, ObservacionPaciente, Paciente, ProblemaPaciente
 from apps.pacientes.services import (
@@ -846,9 +847,9 @@ def _texto_comparable(texto: str) -> str:
     return " ".join(sin_tildes.upper().split())
 
 
-def _problemas_conocidos(paciente: Paciente) -> dict:
+def _problemas_conocidos(paciente: Paciente, catalogo: dict[str, str] | None = None) -> dict:
     """Categorías clínicas y textos de lo que el paciente ya tiene (principal y problemas)."""
-    categorias = set(categorias_clinicas(paciente.diagnostico))
+    categorias = set(categorias_clinicas(paciente.diagnostico, catalogo))
     if paciente.categoria not in {Paciente.Categoria.MAS65, Paciente.Categoria.BORRADOR}:
         categorias.add(paciente.categoria)
     textos = [_texto_comparable(paciente.diagnostico)]
@@ -872,6 +873,7 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importacio
     movimientos: list[MovimientoPaciente] = []
     problemas_creados: list[ProblemaPaciente] = []
     conocidos: dict[int, dict] = {}
+    catalogo = cargar_catalogo()  # una sola lectura para todas las filas
     egresados: dict[int, Paciente] = {}
     diagnostico_original: dict[int, str] = {}
 
@@ -906,11 +908,13 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importacio
                     )
                 )
             continue
-        info = conocidos.setdefault(paciente.id, _problemas_conocidos(paciente))
+        if paciente.id not in conocidos:
+            conocidos[paciente.id] = _problemas_conocidos(paciente, catalogo)
+        info = conocidos[paciente.id]
         texto = _texto_comparable(diagnostico)
         if any(texto in conocido for conocido in info["textos"]):
             continue
-        categorias_fila = categorias_clinicas(diagnostico)
+        categorias_fila = categorias_clinicas(diagnostico, catalogo)
         if categorias_fila and not info["categorias"].isdisjoint(categorias_fila):
             continue
 
@@ -1611,6 +1615,8 @@ class ObservacionRevisionDetalleView(APIView):
             asignado_historico = bool(observacion.get("asignado_historico"))
             prioridad = prioridad_normalizada(str(paciente_data.get("prioridad") or observacion.get("prioridad") or "MODERADA"))
             categoria_raw = str(paciente_data.get("categoria") or observacion.get("categoria") or "").strip().upper()
+            if categoria_raw == Paciente.Categoria.MAS65:
+                categoria_raw = ""  # "Mayor o igual 65" es un dato de edad, no una categoría
             observaciones_texto = str(paciente_data.get("observaciones") or observacion.get("observaciones") or "").strip()
             # La revisión envía las observaciones ya separadas: cada una queda como entrada propia.
             notas_lista = None
@@ -1675,7 +1681,7 @@ class ObservacionRevisionDetalleView(APIView):
                     diagnostico=diagnostico,
                     profesional=profesional,
                     prioridad=prioridad,
-                    categoria=categoria_raw if categoria_raw in Paciente.Categoria.values else categoria_por_diagnostico(diagnostico, edad),
+                    categoria=categoria_raw if categoria_raw in Paciente.Categoria.values else (categoria_principal(diagnostico) or Paciente.Categoria.BORRADOR),
                     observaciones=observaciones_texto,
                     importacion_origen=importacion,
                 )
@@ -1716,7 +1722,7 @@ class ObservacionRevisionDetalleView(APIView):
                 "sector_cesfam": sector_cesfam,
                 "asignado_historico": asignado_historico,
                 "profesional": profesional,
-                "categoria": categoria_raw if categoria_raw in Paciente.Categoria.values else categoria_por_diagnostico(diagnostico, edad),
+                "categoria": categoria_raw if categoria_raw in Paciente.Categoria.values else (categoria_principal(diagnostico) or Paciente.Categoria.BORRADOR),
                 "observaciones": observaciones_texto,
             }
             if not resolucion:

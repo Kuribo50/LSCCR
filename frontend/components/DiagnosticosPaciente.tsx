@@ -9,6 +9,7 @@ import type { AccionProblema } from "@/lib/problemas";
 import { useToast } from "@/lib/toast-context";
 import { useCargaAlMontar } from "@/lib/useCargaAlMontar";
 import { CATEGORIA_LABELS } from "@/lib/types";
+import { CATEGORIAS_SELECCIONABLES } from "@/lib/categorias";
 import type { Categoria, LineaDiagnostico, TipoIngreso, Usuario } from "@/lib/types";
 
 const CLASE_TIPO: Record<TipoIngreso, string> = {
@@ -181,9 +182,9 @@ export default function DiagnosticosPaciente({
                           onChange={(e) => setCategoria(e.target.value as Categoria)}
                           className={`${CAMPO} h-8`}
                         >
-                          {Object.entries(CATEGORIA_LABELS).map(([valor, etiqueta]) => (
+                          {CATEGORIAS_SELECCIONABLES.map((valor) => (
                             <option key={valor} value={valor}>
-                              {etiqueta}
+                              {CATEGORIA_LABELS[valor]}
                             </option>
                           ))}
                         </select>

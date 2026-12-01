@@ -48,7 +48,11 @@ class Command(BaseCommand):
             "id", "rut", "estado", "categoria", "diagnostico"
         ):
             clasificaciones = clasificar_diagnostico(diagnostico, catalogo)
-            principal = clasificaciones[0].categoria if clasificaciones else C.BORRADOR.value
+            # La primera línea reconocida decide; si ninguna se reconoce, Otros neuros (o sin categoría si no hay diagnóstico).
+            principal = next(
+                (c.categoria for c in clasificaciones if c.fuente in FUENTES_RECONOCIDAS),
+                C.OTROS_NEUROS.value if clasificaciones else C.BORRADOR.value,
+            )
             for clasificacion in clasificaciones:
                 if a_revisar(clasificacion):
                     a_revisar_filas.append((rut, pk, clasificacion.texto, clasificacion.categoria, clasificacion.fuente))

@@ -40,6 +40,7 @@ import SectorBadge from "@/components/SectorBadge";
 import { TONO_CATEGORIA } from "@/components/AgendaGrid";
 import { formatDateDisplay, sinAcentos, fechaDDMMAAAA } from "@/lib/utils";
 import { CATEGORIA_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
+import { CATEGORIAS_SELECCIONABLES } from "@/lib/categorias";
 import type { Categoria, Paciente, Prioridad } from "@/lib/types";
 import type {
   ImportacionRevisionActionResultado,
@@ -1457,7 +1458,8 @@ function RevisionImportacion() {
         )
           .sort((a, b) => a.localeCompare(b, "es"))
           .map((d) => ({ value: d, label: d }));
-        const opcionesCategoria = (Object.keys(CATEGORIA_LABELS) as Categoria[]).map((c) => ({
+        // "Mayor 65" es un dato de edad: no se ofrece como categoría.
+        const opcionesCategoria = CATEGORIAS_SELECCIONABLES.map((c) => ({
           value: c,
           label: CATEGORIA_LABELS[c],
           dot: TONO_CATEGORIA[c]?.dot,

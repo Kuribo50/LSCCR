@@ -209,7 +209,7 @@ def crear_observaciones_iniciales(pacientes, autor=None) -> int:
     return len(nuevas)
 
 
-def categorias_clinicas(diagnostico: str) -> list[str]:
+def categorias_clinicas(diagnostico: str, catalogo: dict[str, str] | None = None) -> list[str]:
     """Categorías clínicas reconocidas de un diagnóstico de una o varias líneas.
 
     Cada línea se clasifica por separado (catálogo y luego reglas); se descartan las que
@@ -217,7 +217,7 @@ def categorias_clinicas(diagnostico: str) -> list[str]:
     """
     from .categorias import categorias_reconocidas  # import tardío: categorias importa este módulo
 
-    return categorias_reconocidas(diagnostico)
+    return categorias_reconocidas(diagnostico, catalogo)
 
 
 # --- Problemas adicionales del paciente -------------------------------------

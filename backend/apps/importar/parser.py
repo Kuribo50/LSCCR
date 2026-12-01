@@ -6,7 +6,7 @@ import uuid
 from django.utils import timezone
 from openpyxl import load_workbook
 
-from apps.pacientes.categorias import FUENTES_RECONOCIDAS, cargar_catalogo, clasificar_diagnostico
+from apps.pacientes.categorias import cargar_catalogo, categoria_principal
 from apps.pacientes.models import Paciente
 from apps.pacientes.services import categoria_por_diagnostico, prioridad_normalizada
 from apps.pacientes.telefonos import normalizar_telefono
@@ -250,10 +250,7 @@ VALORES_DE_EDAD_COMO_CATEGORIA = {"MAS65", "MAYOR_65", "MAYOR_O_IGUAL_65", ">=65
 
 def _categoria_calculada(diagnostico: str, catalogo: dict[str, str] | None) -> str:
     """Categoría de la primera línea del diagnóstico que el catálogo o las reglas reconocen."""
-    for clasificacion in clasificar_diagnostico(diagnostico, catalogo):
-        if clasificacion.fuente in FUENTES_RECONOCIDAS:
-            return clasificacion.categoria
-    return Paciente.Categoria.BORRADOR
+    return categoria_principal(diagnostico, catalogo) or Paciente.Categoria.BORRADOR
 
 
 def _normalizar_categoria_excel(
