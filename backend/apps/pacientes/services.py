@@ -306,7 +306,12 @@ def tomar_problema(problema: ProblemaPaciente, usuario) -> ProblemaPaciente:
         pk=problema.pk,
         estado=ProblemaPaciente.Estado.POR_TOMAR,
         kine_asignado__isnull=True,
-    ).update(kine_asignado=usuario, estado=ProblemaPaciente.Estado.EN_ATENCION, actualizado_en=timezone.now())
+    ).update(
+        kine_asignado=usuario,
+        estado=ProblemaPaciente.Estado.EN_ATENCION,
+        fecha_toma=timezone.now(),
+        actualizado_en=timezone.now(),
+    )
     if not tomadas:
         raise ValidationError({"detail": "Este problema ya fue tomado o aún no está confirmado."})
     problema.refresh_from_db()

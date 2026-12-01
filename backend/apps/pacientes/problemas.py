@@ -32,7 +32,7 @@ class ProblemaPacienteSerializer(serializers.ModelSerializer):
             "id", "paciente", "paciente_nombre", "paciente_rut", "paciente_estado",
             "diagnostico", "categoria", "categoria_label", "fecha_derivacion",
             "estado", "estado_label", "kine_asignado", "kine_asignado_nombre",
-            "confirmado_por_nombre", "fecha_confirmacion", "fecha_cierre", "notas_cierre",
+            "confirmado_por_nombre", "fecha_confirmacion", "fecha_toma", "fecha_cierre", "notas_cierre",
             "dias_espera",
         ]
         read_only_fields = fields

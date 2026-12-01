@@ -451,3 +451,32 @@ class EgresoPorLlamadoTests(APITestCase):
         self.assertEqual(r.status_code, 201 if r.status_code == 201 else 200)
         paciente.refresh_from_db()
         self.assertEqual(paciente.estado, Paciente.Estado.EGRESO_VOLUNTARIO)
+
+
+from django.utils import timezone
+
+
+class ProblemaFechaTomaTests(APITestCase):
+    def setUp(self):
+        self.kine = crear_kine()
+
+    def test_tomar_guarda_la_fecha_de_toma(self):
+        problema = crear_problema(estado="POR_TOMAR")
+        antes = timezone.now()
+        services.tomar_problema(problema, self.kine)
+        problema.refresh_from_db()
+        self.assertIsNotNone(problema.fecha_toma)
+        self.assertGreaterEqual(problema.fecha_toma, antes)
+        self.assertLessEqual(problema.fecha_toma, timezone.now())
+
+    def test_un_problema_sin_tomar_no_tiene_fecha_de_toma(self):
+        problema = crear_problema(estado="POR_TOMAR")
+        self.assertIsNone(problema.fecha_toma)
+
+    def test_la_api_incluye_fecha_toma(self):
+        problema = crear_problema(estado="POR_TOMAR")
+        self.client.force_authenticate(self.kine)
+        r = self.client.get("/api/problemas-paciente/", {"paciente": problema.paciente_id})
+        datos = r.data["results"] if isinstance(r.data, dict) else r.data
+        self.assertIn("fecha_toma", datos[0])
+        self.assertIsNone(datos[0]["fecha_toma"])

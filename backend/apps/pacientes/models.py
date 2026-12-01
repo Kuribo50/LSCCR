@@ -534,6 +534,7 @@ class ProblemaPaciente(models.Model):
         related_name="problemas_confirmados",
     )
     fecha_confirmacion = models.DateTimeField(null=True, blank=True)
+    fecha_toma = models.DateTimeField(null=True, blank=True)
     fecha_cierre = models.DateTimeField(null=True, blank=True)
     notas_cierre = models.TextField(blank=True, default="")
     importacion_origen = models.ForeignKey(
