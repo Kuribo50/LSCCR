@@ -66,6 +66,7 @@ from .services import (
     sincronizar_observaciones,
     estado_requiere_nota,
     prioridad_normalizada,
+    problemas_abiertos,
     validar_transicion_estado,
 )
 from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
@@ -539,6 +540,11 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         if estado_nuevo == Paciente.Estado.ABANDONO and paciente.estado != Paciente.Estado.INGRESADO:
             return Response(
                 {"detail": "ABANDONO solo puede registrarse desde INGRESADO."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if estado_nuevo in ESTADOS_FINALES and problemas_abiertos(paciente).exists():
+            return Response(
+                {"detail": "El paciente tiene problemas abiertos: ciérralos o descártalos antes de egresarlo."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         if (estado_requiere_nota(estado_nuevo) or paciente.estado in ESTADOS_FINALES) and not notas:

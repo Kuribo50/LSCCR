@@ -245,3 +245,41 @@ class ProblemasApiTests(APITestCase):
         r = self.client.post(f"{self.URL}{problema.id}/descartar/", {"notas": "Repetido"}, format="json")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["estado"], "CERRADO")
+
+
+class BloqueoEgresoTests(APITestCase):
+    def setUp(self):
+        self.kine = crear_kine()
+        self.client.force_authenticate(self.kine)
+
+    def _cambiar(self, paciente, estado, notas="Cierre del caso"):
+        return self.client.post(
+            f"/api/pacientes/{paciente.id}/cambiar-estado/", {"estado": estado, "notas": notas}, format="json"
+        )
+
+    def test_alta_con_problema_abierto_da_400(self):
+        paciente = crear_paciente(estado=Paciente.Estado.INGRESADO, kine_asignado=self.kine)
+        crear_problema(paciente, estado="POR_TOMAR")
+
+        r = self._cambiar(paciente, "ALTA_MEDICA")
+
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("problemas abiertos", r.data["detail"])
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.estado, Paciente.Estado.INGRESADO)
+
+    def test_alta_con_problemas_solo_cerrados_funciona(self):
+        paciente = crear_paciente(estado=Paciente.Estado.INGRESADO, kine_asignado=self.kine)
+        crear_problema(paciente, estado="CERRADO")
+
+        r = self._cambiar(paciente, "ALTA_MEDICA")
+
+        self.assertEqual(r.status_code, 200)
+
+    def test_cambio_a_estado_no_final_no_se_bloquea(self):
+        paciente = crear_paciente(estado=Paciente.Estado.PENDIENTE, kine_asignado=self.kine)
+        crear_problema(paciente, estado="POR_TOMAR")
+
+        r = self._cambiar(paciente, "INGRESADO", notas="")
+
+        self.assertEqual(r.status_code, 200)
