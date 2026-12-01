@@ -1,4 +1,4 @@
-import type { Usuario } from "@/lib/types";
+import type { ProblemaPaciente, Usuario } from "@/lib/types";
 
 /*
  * Reglas de acceso por rol en el frontend. El backend aplica las mismas
@@ -43,4 +43,25 @@ export function puedeAbrirRuta(user: ConRol, pathname: string): boolean {
   if (RUTAS_CARGA.includes(pathname)) return puedeCargarDerivaciones(user);
   if (user.rol !== "MEDICO") return true;
   return RUTAS_MEDICO.includes(pathname);
+}
+
+/** Confirmar o descartar un problema nuevo: KINE o ADMIN (replica PuedeConfirmarProblema). */
+export function puedeConfirmarProblema(user: ConRol | null | undefined): boolean {
+  return user?.rol === "KINE" || user?.rol === "ADMIN";
+}
+
+/** Tomar un problema desde la lista de espera: solo KINE, igual que asignar (replica PuedeTomarProblema). */
+export function puedeTomarProblema(user: ConRol | null | undefined): boolean {
+  return user?.rol === "KINE";
+}
+
+/** Cerrar un problema: su responsable, un KINE encargado o ADMIN (replica PuedeCerrarProblema). */
+export function puedeCerrarProblema(
+  user: (ConRol & { id?: number }) | null | undefined,
+  problema: Pick<ProblemaPaciente, "kine_asignado">,
+): boolean {
+  if (!user) return false;
+  if (user.rol === "ADMIN") return true;
+  if (user.rol !== "KINE") return false;
+  return esEncargado(user) || (user.id !== undefined && problema.kine_asignado === user.id);
 }

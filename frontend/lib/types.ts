@@ -978,3 +978,27 @@ export interface CargasRevertiblesResultado {
   ahora: string;
   items: CargaRevertible[];
 }
+
+export type EstadoProblema = "POR_CONFIRMAR" | "POR_TOMAR" | "EN_ATENCION" | "CERRADO";
+
+/** Problema adicional de un paciente (el principal sigue en `Paciente`). Espejo de ProblemaPacienteSerializer. */
+export interface ProblemaPaciente {
+  id: number;
+  paciente: number;
+  paciente_nombre: string;
+  paciente_rut: string;
+  paciente_estado: string;
+  diagnostico: string;
+  categoria: string;
+  categoria_label: string;
+  fecha_derivacion: string;
+  estado: EstadoProblema;
+  estado_label: string;
+  kine_asignado: number | null;
+  kine_asignado_nombre: string;
+  confirmado_por_nombre: string;
+  fecha_confirmacion: string | null;
+  fecha_cierre: string | null;
+  notas_cierre: string;
+  dias_espera: number;
+}
