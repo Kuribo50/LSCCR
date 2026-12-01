@@ -187,7 +187,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
           <Cifra etiqueta="Próxima cita" valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : 'Sin agendar'} />
         </dl>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 border-t border-slate-200 dark:border-ink-black-600 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 border-t border-slate-200 bg-slate-50/70 p-4 dark:border-ink-black-600 dark:bg-ink-black-900/50 lg:grid-cols-[minmax(0,1fr)_340px]">
           <HistoriaTimeline
             eventos={perfil.historia}
             derivaciones={perfil.derivaciones}

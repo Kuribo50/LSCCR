@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { FiEdit2, FiPhone, FiPlus, FiTrash2 } from 'react-icons/fi'
+import { FiArrowRight, FiClock, FiEdit2, FiMessageSquare, FiPhone, FiPlus, FiTrash2 } from 'react-icons/fi'
 import { BsPin, BsPinFill } from 'react-icons/bs'
 import { api } from '@/lib/api'
 import { getErrorMessage } from '@/lib/errors'
@@ -14,21 +14,16 @@ import {
 } from '@/lib/historia'
 import type { Paciente } from '@/lib/types'
 import ConfirmDialog from '@/components/ConfirmDialog'
+import BadgeEstado from '@/components/BadgeEstado'
+import { ICONO, PILL, TIPO_META } from '@/components/TimelinePaciente'
+import { formatearFechaHoraCorta } from '@/lib/utils'
+import type { Estado } from '@/lib/types'
 
-/** Color del punto por tipo de evento: acento visual, el texto siempre dice lo mismo. */
-function colorPunto(tipo: string) {
-  if (tipo === 'INASISTENCIA' || tipo === 'AGENDA_NO_ASISTIO') return 'bg-red-500'
-  if (tipo === 'CONTACTO') return 'bg-sky-500'
-  if (tipo.startsWith('AGENDA_') || tipo === 'ACTIVIDAD_GRUPAL') return 'bg-violet-500'
-  if (tipo === 'NOTA') return 'bg-amber-500'
-  return 'bg-emerald-500'
-}
+const META_NOTA = { icon: FiMessageSquare, tono: 'amber' as const, etiqueta: 'Nota' }
 
-function fmtFechaHora(valor: string) {
-  const d = new Date(valor)
-  if (Number.isNaN(d.getTime())) return ''
-  const hora = d.getHours() === 0 && d.getMinutes() === 0 ? '' : ` ${d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`
-  return `${d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })}${hora}`
+/** Icono, color y etiqueta de cada tipo de hecho: los mismos que usa el historial de la vista rápida. */
+function metaDe(tipo: string) {
+  return tipo === 'NOTA' ? META_NOTA : (TIPO_META as Record<string, typeof META_NOTA>)[tipo] ?? TIPO_META.CAMBIO_ESTADO
 }
 
 interface Props {
@@ -79,75 +74,119 @@ export default function HistoriaTimeline({
 
   const clave = (e: EventoHistoria) => `${e.tipo}-${e.id}`
 
+  const conteo = (f: FiltroHistoria) => filtrarHistoria(eventos, f).length
+  // Una sola lista: cada mes es un nodo y sus hechos cuelgan debajo.
+  const filas = grupos.flatMap((g) => [
+    { clase: 'mes' as const, clave: g.clave, etiqueta: g.etiqueta, total: g.eventos.length },
+    ...g.eventos.map((e) => ({ clase: 'evento' as const, e })),
+  ])
+
   return (
-    <section aria-label="Historia del paciente" className="flex min-h-0 min-w-0 flex-col">
-      <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-2.5 dark:border-ink-black-600 dark:bg-ink-black-900/40">
-        <div
-          role="group"
-          aria-label="Filtrar historia"
-          className="inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] dark:bg-ink-black-900 [&::-webkit-scrollbar]:hidden"
-        >
-          {FILTROS_HISTORIA.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              aria-pressed={filtro === f.id}
-              onClick={() => setFiltro(f.id)}
-              className={`inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-xs font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
-                filtro === f.id
-                  ? 'bg-blue-500 text-white shadow-sm'
-                  : 'text-slate-500 hover:text-slate-900 dark:text-ink-black-300 dark:hover:text-white'
-              }`}
-            >
-              {f.label}
-            </button>
-          ))}
+    <section
+      aria-label="Historial de movimientos"
+      className="flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-white dark:border-ink-black-600 dark:bg-ink-black-800"
+    >
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-ink-black-700">
+        <div className="flex items-center gap-2">
+          <FiClock size={15} className="text-blue-600 dark:text-blue-300" aria-hidden="true" />
+          <h2 className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">Historial de movimientos</h2>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200">
+            {eventos.length}
+          </span>
         </div>
         {puedeActuar && (
-          <button type="button" onClick={onNuevaNota} className={`${botonPrimario} ml-auto`}>
+          <button type="button" onClick={onNuevaNota} className={botonPrimario}>
             <FiPlus size={13} aria-hidden="true" /> Nota
           </button>
         )}
       </div>
+      <div
+        className="flex shrink-0 flex-wrap gap-1.5 border-b border-slate-100 px-4 py-2.5 dark:border-ink-black-700"
+        role="group"
+        aria-label="Filtrar historial por tipo"
+      >
+        {FILTROS_HISTORIA.map((f) => {
+          const activo = filtro === f.id
+          const total = conteo(f.id)
+          return (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={activo}
+              disabled={f.id !== 'TODO' && total === 0}
+              onClick={() => setFiltro(f.id)}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-40 ${
+                activo
+                  ? 'border-blue-500 bg-blue-500 text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200'
+              }`}
+            >
+              {f.label}
+              <span className={`tabular-nums ${activo ? 'text-blue-100' : 'text-slate-400'}`}>{total}</span>
+            </button>
+          )
+        })}
+      </div>
       {encima}
 
-      <div className="custom-scrollbar min-h-0 flex-1 px-5 pb-6 pt-2 lg:overflow-y-auto">
-        {grupos.length === 0 ? (
-          <p className="py-14 text-center text-sm font-bold text-slate-500 dark:text-ink-black-300">
-            {eventos.length === 0 ? 'Aún no hay movimientos.' : 'No hay movimientos de este tipo.'}
+      <div className="custom-scrollbar min-h-0 flex-1 p-4 lg:overflow-y-auto">
+        {filas.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm font-semibold text-slate-500 dark:border-ink-black-600 dark:text-ink-black-400">
+            {eventos.length === 0 ? 'Sin movimientos registrados.' : 'No hay movimientos de este tipo.'}
           </p>
         ) : (
-          grupos.map((grupo) => (
-            <div key={grupo.clave} className="mt-5 first:mt-3">
-              <h3 className="pl-6 text-xs font-extrabold capitalize text-slate-900 dark:text-white">{grupo.etiqueta}</h3>
-              {/* Hilo continuo: los puntos de cada hecho se apoyan en él. */}
-              <ul className="relative mt-2 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-slate-300 dark:before:bg-ink-black-500">
-                {grupo.eventos.map((e) => {
-                  const derivacion = derivaciones.find((d) => d.id === e.paciente_id)
-                  const k = clave(e)
-                  const esNota = e.tipo === 'NOTA'
-                  return (
-                    <li key={k} className="group relative py-2.5 pl-6">
-                      <span
-                        className={`absolute left-0 top-[15px] h-[11px] w-[11px] rounded-full ring-4 ring-white dark:ring-[var(--bg-card)] ${colorPunto(e.tipo)}`}
-                        aria-hidden="true"
-                      />
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[13px] font-bold text-slate-900 dark:text-white">
-                            {e.titulo}
-                            {esNota && e.fijada && (
-                              <span className="ml-2 align-middle text-[11px] font-bold text-amber-700 dark:text-amber-200">Fijada</span>
-                            )}
-                          </p>
-                          <p className="text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
-                            {fmtFechaHora(e.fecha)}
-                            {e.usuario_nombre ? ` · ${e.usuario_nombre}` : ''}
-                            {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
-                          </p>
-                        </div>
+          <ol className="relative">
+            <span
+              aria-hidden="true"
+              className="absolute bottom-3 left-[11px] top-3 w-0.5 rounded-full bg-gradient-to-b from-blue-300 via-slate-200 to-slate-100 dark:from-blue-500/60 dark:via-ink-black-600 dark:to-ink-black-700"
+            />
+            {filas.map((fila) => {
+              if (fila.clase === 'mes') {
+                return (
+                  <li key={`mes-${fila.clave}`} className="relative flex h-7 items-center pl-10 [&:not(:first-child)]:mt-2">
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-[5px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-slate-300 bg-white dark:border-ink-black-500 dark:bg-ink-black-800"
+                    />
+                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-ink-black-300">
+                      {fila.etiqueta}
+                    </span>
+                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300">
+                      {fila.total}
+                    </span>
+                  </li>
+                )
+              }
+              const e = fila.e
+              const derivacion = derivaciones.find((d) => d.id === e.paciente_id)
+              const k = clave(e)
+              const esNota = e.tipo === 'NOTA'
+              const esEstado = e.tipo === 'CAMBIO_ESTADO'
+              const meta = metaDe(e.tipo)
+              const Icono = meta.icon
+              // "A -> B" ya se ve como insignias de estado: no repetirlo en texto.
+              const repiteEstados = esEstado && Boolean(e.estado_anterior && e.estado_nuevo) && e.descripcion.includes('->')
+              return (
+                <li key={k} className="group relative pb-3 pl-10 pt-1">
+                  <span className={`absolute left-0 top-1 z-10 flex h-6 w-6 items-center justify-center rounded-full ring-4 ${ICONO[meta.tono]}`}>
+                    <Icono size={12} aria-hidden="true" />
+                  </span>
+                  <div
+                    className={`rounded-xl border px-3.5 py-2.5 ${
+                      esEstado
+                        ? 'border-slate-200 bg-white shadow-sm dark:border-ink-black-600 dark:bg-ink-black-800'
+                        : 'border-slate-100 bg-slate-50/70 dark:border-ink-black-700 dark:bg-ink-black-900/40'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{e.titulo}</p>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${PILL[meta.tono]}`}>{meta.etiqueta}</span>
+                      {esNota && e.fijada && (
+                        <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Fijada</span>
+                      )}
+                      <span className="ml-auto flex shrink-0 items-center gap-0.5">
                         {puedeActuar && esNota && e.puede_editar && (
-                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                          <span className="flex items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
                             <BotonIcono
                               etiqueta={e.fijada ? 'Desfijar nota' : 'Fijar nota'}
                               disabled={guardando}
@@ -168,81 +207,110 @@ export default function HistoriaTimeline({
                             </BotonIcono>
                           </span>
                         )}
+                        <time dateTime={e.fecha} className="ml-1 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                          {formatearFechaHoraCorta(e.fecha)}
+                        </time>
+                      </span>
+                    </div>
+
+                    {esEstado && e.estado_anterior && e.estado_nuevo && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <BadgeEstado estado={e.estado_anterior as Estado} />
+                        <FiArrowRight size={12} className="text-slate-400" aria-hidden="true" />
+                        <BadgeEstado estado={e.estado_nuevo as Estado} />
                       </div>
+                    )}
+                    <p className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
+                      {e.usuario_nombre ?? 'Sistema'}
+                      {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
+                    </p>
 
-                      {e.descripcion && (
-                        <p className="mt-1 text-xs font-medium text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>
-                      )}
-                      {e.fecha_programada && e.tipo.startsWith('AGENDA_') && (
-                        <p className="mt-0.5 text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
-                          Cita del {fmtFechaHora(e.fecha_programada)}
-                          {e.nueva_fecha ? ` → ${fmtFechaHora(e.nueva_fecha)}` : ''}
+                    {e.descripcion && !repiteEstados && (
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>
+                    )}
+                    {(e.fecha_programada || e.nueva_fecha) && e.tipo.startsWith('AGENDA_') && (
+                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-ink-black-200">
+                        {e.fecha_programada && (
+                          <span className="rounded-md bg-slate-100 px-1.5 py-0.5 tabular-nums dark:bg-ink-black-700">
+                            {formatearFechaHoraCorta(e.fecha_programada)}
+                          </span>
+                        )}
+                        {e.fecha_programada && e.nueva_fecha && <FiArrowRight size={11} aria-label="cambia a" />}
+                        {e.nueva_fecha && (
+                          <span className="rounded-md bg-blue-50 px-1.5 py-0.5 tabular-nums text-blue-700 dark:bg-blue-500/15 dark:text-blue-200">
+                            {formatearFechaHoraCorta(e.nueva_fecha)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {editandoNota === e.id && esNota ? (
+                      <EditorTexto
+                        inicial={e.observacion}
+                        etiqueta="Texto de la nota"
+                        guardando={guardando}
+                        onCancelar={() => setEditandoNota(null)}
+                        onGuardar={(texto) =>
+                          void ejecutar(
+                            () => api.patch(`/observaciones-paciente/${e.id}/`, { texto }),
+                            'Nota actualizada.',
+                            () => setEditandoNota(null),
+                          )
+                        }
+                      />
+                    ) : (
+                      e.observacion &&
+                      (esNota ? (
+                        <p className="mt-1.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-800 dark:text-ink-black-100">
+                          {e.observacion}
                         </p>
-                      )}
-
-                      {editandoNota === e.id && esNota ? (
-                        <EditorTexto
-                          inicial={e.observacion}
-                          etiqueta="Texto de la nota"
-                          guardando={guardando}
-                          onCancelar={() => setEditandoNota(null)}
-                          onGuardar={(texto) =>
-                            void ejecutar(
-                              () => api.patch(`/observaciones-paciente/${e.id}/`, { texto }),
-                              'Nota actualizada.',
-                              () => setEditandoNota(null),
-                            )
-                          }
-                        />
                       ) : (
-                        e.observacion && (
-                          <p className="mt-1 max-w-[70ch] whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-700 dark:text-ink-black-100">
-                            {e.observacion}
-                          </p>
-                        )
-                      )}
+                        <p className="mt-1.5 whitespace-pre-wrap break-words border-l-2 border-slate-200 pl-2.5 text-xs italic leading-relaxed text-slate-500 dark:border-ink-black-600 dark:text-ink-black-300">
+                          {e.observacion}
+                        </p>
+                      ))
+                    )}
 
-                      {justificando === k && (
-                        <EditorMotivo
-                          guardando={guardando}
-                          onCancelar={() => setJustificando(null)}
-                          onGuardar={(motivo) =>
-                            void ejecutar(
-                              () =>
-                                api.post(`/pacientes/${e.paciente_id}/justificar-inasistencia/`, {
-                                  inasistencia: e.tipo === 'INASISTENCIA' ? e.id : e.inasistencia_id,
-                                  justificada: true,
-                                  motivo,
-                                }),
-                              'Falta justificada.',
-                              () => setJustificando(null),
-                            )
-                          }
-                        />
-                      )}
+                    {justificando === k && (
+                      <EditorMotivo
+                        guardando={guardando}
+                        onCancelar={() => setJustificando(null)}
+                        onGuardar={(motivo) =>
+                          void ejecutar(
+                            () =>
+                              api.post(`/pacientes/${e.paciente_id}/justificar-inasistencia/`, {
+                                inasistencia: e.tipo === 'INASISTENCIA' ? e.id : e.inasistencia_id,
+                                justificada: true,
+                                motivo,
+                              }),
+                            'Falta justificada.',
+                            () => setJustificando(null),
+                          )
+                        }
+                      />
+                    )}
 
-                      {puedeActuar && (
-                        <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
-                          {puedeJustificar(e) && justificando !== k && (
-                            <button type="button" className={botonSecundario} onClick={() => setJustificando(k)}>
-                              Justificar
+                    {puedeActuar && (
+                      <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+                        {puedeJustificar(e) && justificando !== k && (
+                          <button type="button" className={botonSecundario} onClick={() => setJustificando(k)}>
+                            Justificar
+                          </button>
+                        )}
+                        {derivacion &&
+                          derivacion.kine_asignado !== null &&
+                          puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
+                            <button type="button" className={botonSecundario} onClick={() => onLlamarDeNuevo(derivacion)}>
+                              <FiPhone size={12} aria-hidden="true" /> Llamar de nuevo
                             </button>
                           )}
-                          {derivacion &&
-                            derivacion.kine_asignado !== null &&
-                            puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
-                              <button type="button" className={botonSecundario} onClick={() => onLlamarDeNuevo(derivacion)}>
-                                <FiPhone size={12} aria-hidden="true" /> Llamar de nuevo
-                              </button>
-                            )}
-                        </div>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          ))
+                      </div>
+                    )}
+                  </div>
+                </li>
+              )
+            })}
+          </ol>
         )}
       </div>
 
