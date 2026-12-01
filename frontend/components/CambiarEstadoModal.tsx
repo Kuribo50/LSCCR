@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { Modal, ModalOverlay, Dialog } from "react-aria-components";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { FiArrowRight, FiCheck, FiLoader } from "react-icons/fi";
+import { FiAlertTriangle, FiCheck, FiLoader } from "react-icons/fi";
 import type { Estado, Paciente, Rol } from "@/lib/types";
 import { ESTADO_LABELS } from "@/lib/types";
+import { motivosSugeridos } from "@/lib/motivosEstado";
 import { formatearRut } from "@/lib/rut";
+import { nombreLegible } from "@/lib/utils";
 import { getErrorMessage } from "@/lib/errors";
 import { useToast } from "@/lib/toast-context";
 import BadgeEstado from "./BadgeEstado";
@@ -25,40 +27,16 @@ const ESTADOS_EGRESO = new Set<Estado>([
 // Los cierres siempre piden nota; además, todo cambio desde un estado de egreso.
 const ESTADOS_NOTA_OBLIGATORIA = ESTADOS_EGRESO;
 
-/** Qué pasa con el paciente al elegir cada estado y dónde pasa a verse. */
+/** Qué significa cada estado (una línea) y en qué pantalla pasa a verse el paciente. */
 const DESTINO: Record<Estado, { descripcion: string; donde: string }> = {
-  PENDIENTE: {
-    descripcion: "Vuelve a la lista de espera para un nuevo intento de contacto.",
-    donde: "Lista de espera · Llamados",
-  },
-  RESCATE: {
-    descripcion: "Pasa a rescate: contactabilidad fallida antes del ingreso.",
-    donde: "Lista de espera · Llamados",
-  },
-  INGRESADO: {
-    descripcion: "Pasará a Ingresado: confirma asistencia, inicia el seguimiento CCR y sale de la lista de espera.",
-    donde: "Ingresados",
-  },
-  ABANDONO: {
-    descripcion: "Cierre posterior al ingreso por abandono evaluado.",
-    donde: "Lista de egresados",
-  },
-  ALTA_MEDICA: {
-    descripcion: "Cierre por alta indicada por el profesional.",
-    donde: "Lista de egresados",
-  },
-  EGRESO_VOLUNTARIO: {
-    descripcion: "Cierre porque el paciente decide terminar el proceso.",
-    donde: "Lista de egresados",
-  },
-  EGRESO_ADMINISTRATIVO: {
-    descripcion: "Cierre operativo por contactabilidad fallida antes del ingreso.",
-    donde: "Lista de egresados",
-  },
-  DERIVADO: {
-    descripcion: "Cierre por derivación a otro dispositivo o nivel de atención.",
-    donde: "Lista de egresados",
-  },
+  PENDIENTE: { descripcion: "Vuelve a la lista de espera.", donde: "Llamados" },
+  RESCATE: { descripcion: "Contactabilidad fallida antes del ingreso.", donde: "Llamados" },
+  INGRESADO: { descripcion: "Confirma asistencia e inicia el seguimiento.", donde: "Ingresados" },
+  ABANDONO: { descripcion: "Abandono evaluado después del ingreso.", donde: "Egresados" },
+  ALTA_MEDICA: { descripcion: "Alta indicada por el profesional.", donde: "Egresados" },
+  EGRESO_VOLUNTARIO: { descripcion: "El paciente decide terminar el proceso.", donde: "Egresados" },
+  EGRESO_ADMINISTRATIVO: { descripcion: "Sin contacto antes del ingreso.", donde: "Egresados" },
+  DERIVADO: { descripcion: "Derivado a otro dispositivo o nivel de atención.", donde: "Egresados" },
 };
 
 const PUNTO_ESTADO: Record<Estado, string> = {
@@ -122,6 +100,7 @@ export default function CambiarEstadoModal({
 
   const requiereNota = estadoNuevo ? requiereNotaEn(estadoNuevo) : false;
   const puedeConfirmar = Boolean(estadoNuevo) && (!requiereNota || Boolean(notas.trim()));
+  const motivos = estadoNuevo ? motivosSugeridos(estadoNuevo) : [];
 
   async function handleConfirm() {
     if (!estadoNuevo) {
@@ -167,124 +146,122 @@ export default function CambiarEstadoModal({
             transition={{ type: "spring", stiffness: 400, damping: 32 }}
             className="ccr-glass flex max-h-[calc(100dvh-2rem)] w-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl outline-none dark:border-[#2a2a2a] dark:bg-[#0f0f10]"
           >
-            <div className="shrink-0 border-b border-blue-100 bg-blue-50 px-6 py-5 dark:border-[#2a2a2a] dark:bg-[#151515]">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-blue-700 dark:text-blue-300">
-                    {esEgreso ? "Egresar paciente" : "Cambiar estado operativo"}
-                  </p>
-                  <h3 className="mt-1 truncate text-lg font-bold text-slate-950 dark:text-white">
-                    {paciente.nombre}
-                  </h3>
-                  <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-500">
-                    RUT {paciente.rut ? formatearRut(paciente.rut) : "No registrado"}
-                  </p>
-                </div>
-                <BadgeEstado estado={paciente.estado} />
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-100 px-6 py-4 dark:border-[#2a2a2a]">
+              <div className="min-w-0">
+                <h3 className="text-base font-bold text-slate-950 dark:text-white">
+                  {esEgreso ? "Egresar paciente" : "Cambiar estado"}
+                </h3>
+                <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                  {nombreLegible(paciente.nombre)}
+                  {paciente.rut ? ` · ${formatearRut(paciente.rut)}` : ""}
+                </p>
               </div>
+              <BadgeEstado estado={paciente.estado} />
             </div>
 
             <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-6">
-              <div>
-                <p className="mb-2 text-xs font-bold uppercase tracking-[0.06em] text-slate-600 dark:text-slate-300">
-                  {esEgreso ? "Motivo del egreso" : "Nuevo estado"}
-                </p>
-                <div className="grid grid-cols-1 gap-2.5" role="radiogroup" aria-label="Nuevo estado">
-                  {opciones.map((estado, i) => {
-                    const seleccionado = estadoNuevo === estado;
-                    const destino = DESTINO[estado];
-                    return (
-                      <motion.button
-                        key={estado}
-                        type="button"
-                        role="radio"
-                        aria-checked={seleccionado}
-                        onClick={() => {
-                          setEstadoNuevo(estado);
-                          setError("");
-                        }}
-                        initial={{ opacity: 0, y: 8 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.2, delay: 0.05 + i * 0.05 }}
-                        whileTap={{ scale: 0.99 }}
-                        className={`flex items-start gap-3 rounded-lg border p-3.5 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 ${
-                          seleccionado
-                            ? "border-blue-500 bg-blue-50 shadow-sm dark:bg-blue-950/30"
-                            : "border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 dark:border-[#2a2a2a] dark:bg-[#151515] dark:hover:border-blue-500 dark:hover:bg-blue-950/20"
+              <div role="radiogroup" aria-label={esEgreso ? "Motivo del egreso" : "Nuevo estado"} className="grid grid-cols-1 gap-2">
+                {opciones.map((estado) => {
+                  const seleccionado = estadoNuevo === estado;
+                  const destino = DESTINO[estado];
+                  return (
+                    <button
+                      key={estado}
+                      type="button"
+                      role="radio"
+                      aria-checked={seleccionado}
+                      onClick={() => {
+                        setEstadoNuevo(estado);
+                        setError("");
+                      }}
+                      className={`flex items-center gap-3 rounded-lg border px-3.5 py-3 text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 ${
+                        seleccionado
+                          ? "border-blue-500 bg-blue-50 shadow-sm dark:bg-blue-950/30"
+                          : "border-slate-200 bg-white hover:border-blue-400 hover:bg-blue-50/50 dark:border-[#2a2a2a] dark:bg-[#151515] dark:hover:border-blue-500 dark:hover:bg-blue-950/20"
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
+                          seleccionado ? "border-blue-500 bg-blue-500 text-white" : "border-slate-300 dark:border-[#3a3a3a]"
                         }`}
                       >
-                        <span
-                          aria-hidden="true"
-                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-                            seleccionado ? "border-blue-500 bg-blue-500 text-white" : "border-slate-300 dark:border-[#3a3a3a]"
-                          }`}
-                        >
-                          {seleccionado && <FiCheck size={11} />}
+                        {seleccionado && <FiCheck size={11} />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${PUNTO_ESTADO[estado]}`} aria-hidden="true" />
+                          <span className="text-[13px] font-semibold text-slate-900 dark:text-white">{ESTADO_LABELS[estado]}</span>
+                          {!notaEnTodas && requiereNotaEn(estado) && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                              <FiAlertTriangle size={11} aria-hidden="true" /> Pide nota
+                            </span>
+                          )}
                         </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className={`h-2 w-2 shrink-0 rounded-full ${PUNTO_ESTADO[estado]}`} aria-hidden="true" />
-                            <span className="text-sm font-bold text-slate-900 dark:text-white">{ESTADO_LABELS[estado]}</span>
-                            {!notaEnTodas && requiereNotaEn(estado) && (
-                              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-300">
-                                Requiere nota
-                              </span>
-                            )}
-                          </span>
-                          <span className="mt-1 block text-xs leading-5 text-slate-600 dark:text-slate-400">
-                            {destino.descripcion}
-                          </span>
-                          <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-[#202020] dark:text-slate-300">
-                            Se verá en: {destino.donde}
-                          </span>
-                        </span>
-                      </motion.button>
-                    );
-                  })}
-                </div>
+                        <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{destino.descripcion}</span>
+                      </span>
+                      <span className="hidden shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-[#202020] dark:text-slate-300 sm:inline">
+                        {destino.donde}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <AnimatePresence>
-                {estadoNuevo && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-blue-100 bg-white px-4 py-3 dark:border-[#2a2a2a] dark:bg-[#151515]">
-                      <BadgeEstado estado={paciente.estado} />
-                      <FiArrowRight size={14} className="text-slate-400" aria-hidden="true" />
-                      <BadgeEstado estado={estadoNuevo} />
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        · {DESTINO[estadoNuevo].donde}
-                      </span>
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-
               <div>
-                <label className="mb-1.5 block text-xs font-bold uppercase tracking-[0.06em] text-slate-600 dark:text-slate-300">
-                  Notas{" "}
+                <label htmlFor="cambio-estado-nota" className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Nota
                   {notaEnTodas || requiereNota ? (
-                    <span className="normal-case tracking-normal text-amber-700 dark:text-amber-400">* obligatoria</span>
+                    <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
+                      <FiAlertTriangle size={11} aria-hidden="true" /> Obligatoria
+                    </span>
                   ) : (
-                    <span className="normal-case tracking-normal text-slate-500 dark:text-slate-500">(opcional)</span>
+                    <span className="font-normal text-slate-500">opcional</span>
                   )}
                 </label>
+
+                <AnimatePresence initial={false}>
+                  {motivos.length > 0 && (
+                    <motion.div
+                      key={estadoNuevo}
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mb-2 flex flex-wrap gap-1.5" role="group" aria-label="Motivos frecuentes">
+                        {motivos.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            aria-pressed={notas === m}
+                            onClick={() => {
+                              setNotas(m);
+                              setError("");
+                            }}
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              notas === m
+                                ? "border-blue-500 bg-blue-500 text-white"
+                                : "border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-[#2a2a2a] dark:bg-[#151515] dark:text-slate-300"
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+
                 <textarea
+                  id="cambio-estado-nota"
                   value={notas}
                   onChange={(e) => {
                     setNotas(e.target.value);
                     if (error) setError("");
                   }}
                   rows={3}
-                  placeholder={
-                    notaEnTodas || requiereNota
-                      ? "Describe el motivo del cambio para mantener trazabilidad."
-                      : "Notas adicionales del cambio."
-                  }
+                  placeholder={notaEnTodas || requiereNota ? "Motivo del cambio" : "Detalle del cambio"}
                   className={`w-full resize-none rounded-lg border px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 dark:text-white dark:placeholder:text-slate-500 ${
                     requiereNota && !notas.trim()
                       ? "border-amber-300 bg-amber-50 focus:border-amber-500 focus:ring-2 focus:ring-amber-100 dark:border-amber-500/40 dark:bg-amber-950/20 dark:focus:ring-amber-500/20"
@@ -310,12 +287,15 @@ export default function CambiarEstadoModal({
               </AnimatePresence>
             </div>
 
-            <div className="flex shrink-0 flex-col-reverse gap-3 border-t border-blue-100 bg-slate-50 px-6 py-4 dark:border-[#2a2a2a] dark:bg-[#151515] sm:flex-row">
+            <div className="flex shrink-0 flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50/70 px-6 py-4 dark:border-[#2a2a2a] dark:bg-[#151515] sm:flex-row sm:justify-end">
+              <button type="button" onClick={onClose} className="d-btn d-btn-ghost d-btn-sm text-xs">
+                Cancelar
+              </button>
               <button
                 type="button"
                 onClick={handleConfirm}
                 disabled={loading || !puedeConfirmar}
-                className="ccr-control-button-primary flex-1 disabled:cursor-not-allowed disabled:opacity-50"
+                className="d-btn d-btn-primary d-btn-sm gap-1.5 text-xs"
               >
                 {loading && <FiLoader size={14} className="animate-spin" aria-hidden="true" />}
                 {loading
@@ -323,13 +303,6 @@ export default function CambiarEstadoModal({
                   : estadoNuevo
                     ? `Pasar a ${ESTADO_LABELS[estadoNuevo]}`
                     : "Confirmar cambio"}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="ccr-button-cancel"
-              >
-                Cancelar
               </button>
             </div>
           </MotionDialog>

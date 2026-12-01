@@ -186,29 +186,29 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
 
           <div className="flex flex-col gap-3 sm:items-end">
             {puedeActuar && (
-              <div className="flex items-center gap-1">
-                <BotonAccion etiqueta="Editar datos" onClick={() => setEditarPaciente(actual)}>
-                  <FiEdit3 size={15} aria-hidden="true" />
+              <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                <BotonAccion etiqueta="Editar" onClick={() => setEditarPaciente(actual)}>
+                  <FiEdit3 size={13} aria-hidden="true" />
                 </BotonAccion>
                 <BotonAccion
                   etiqueta={actual.estado === 'INGRESADO' ? 'Egresar' : 'Cambiar estado'}
                   onClick={() => setCambiarEstadoPaciente(actual)}
                 >
-                  <FiRefreshCw size={15} aria-hidden="true" />
+                  <FiRefreshCw size={13} aria-hidden="true" />
                 </BotonAccion>
                 {puedeLlamar && (
                   <BotonAccion etiqueta="Registrar llamado" onClick={() => setRegistrarContactoPaciente(actual)}>
-                    <FiPhone size={15} aria-hidden="true" />
+                    <FiPhone size={13} aria-hidden="true" />
                   </BotonAccion>
                 )}
                 <BotonAccion etiqueta="Copiar resumen" onClick={copiarResumen}>
-                  <FiCopy size={15} aria-hidden="true" />
+                  <FiCopy size={13} aria-hidden="true" />
                 </BotonAccion>
                 <BotonAccion etiqueta="Ver actividad" onClick={() => router.push(`/linea-tiempo?rut=${perfil.rut}`)}>
-                  <FiGitCommit size={15} aria-hidden="true" />
+                  <FiGitCommit size={13} aria-hidden="true" />
                 </BotonAccion>
                 {puedeAgendarDerivacion(user, actual) && (
-                  <button type="button" className="d-btn d-btn-primary d-btn-sm ml-1 gap-1.5 text-xs" onClick={() => setAgendando(actual)}>
+                  <button type="button" className="d-btn d-btn-primary d-btn-sm gap-1.5 text-xs" onClick={() => setAgendando(actual)}>
                     <FiCalendar size={13} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
                   </button>
                 )}
@@ -389,13 +389,12 @@ function Cifra({ etiqueta, valor, alerta, aviso }: { etiqueta: string; valor: st
   )
 }
 
-/** Acción de la cabecera: botón circular con icono y tooltip (DaisyUI); el texto va en el tooltip y en el nombre accesible. */
+/** Acción de la cabecera: botón con icono y nombre visible (DaisyUI). */
 function BotonAccion({ etiqueta, onClick, children }: { etiqueta: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <span className="d-tooltip d-tooltip-bottom" data-tip={etiqueta}>
-      <button type="button" aria-label={etiqueta} onClick={onClick} className="d-btn d-btn-ghost d-btn-sm d-btn-circle">
-        {children}
-      </button>
-    </span>
+    <button type="button" onClick={onClick} className="d-btn d-btn-outline d-btn-sm gap-1.5 text-xs">
+      {children}
+      {etiqueta}
+    </button>
   )
 }
