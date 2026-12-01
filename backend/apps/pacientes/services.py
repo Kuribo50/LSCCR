@@ -1,6 +1,10 @@
 import unicodedata
 
-from .models import Paciente
+from django.db import transaction
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from .models import MovimientoPaciente, Paciente, ProblemaPaciente
 
 
 # Estados finales: salen de la lista activa y se muestran en egresos.
@@ -221,3 +225,101 @@ def categorias_clinicas(diagnostico: str) -> list[str]:
         if categoria != Paciente.Categoria.BORRADOR and categoria not in encontradas:
             encontradas.append(str(categoria))
     return encontradas
+
+
+# --- Problemas adicionales del paciente -------------------------------------
+# Las transiciones de ProblemaPaciente viven solo aqui. Ninguna cambia el
+# estado del Paciente; cada una deja un MovimientoPaciente para la historia.
+
+ESTADOS_PROBLEMA_ABIERTOS = {
+    ProblemaPaciente.Estado.POR_CONFIRMAR,
+    ProblemaPaciente.Estado.POR_TOMAR,
+    ProblemaPaciente.Estado.EN_ATENCION,
+}
+
+
+def problemas_abiertos(paciente: Paciente):
+    return paciente.problemas.filter(estado__in=ESTADOS_PROBLEMA_ABIERTOS)
+
+
+def _registrar_movimiento_problema(problema: ProblemaPaciente, usuario, texto: str) -> None:
+    paciente = problema.paciente
+    MovimientoPaciente.objects.create(
+        paciente=paciente,
+        usuario=usuario,
+        estado_anterior=paciente.estado,
+        estado_nuevo=paciente.estado,
+        notas=f"{texto}: {problema.diagnostico}.",
+    )
+
+
+def _exigir_estado(problema: ProblemaPaciente, permitidos: set, accion: str) -> None:
+    if problema.estado not in permitidos:
+        raise ValidationError(
+            {"detail": f"No se puede {accion} un problema en estado {problema.get_estado_display().lower()}."}
+        )
+
+
+def _exigir_notas(notas: str) -> str:
+    notas = (notas or "").strip()
+    if not notas:
+        raise ValidationError({"detail": "Las notas son obligatorias."})
+    return notas
+
+
+@transaction.atomic
+def confirmar_problema(
+    problema: ProblemaPaciente, usuario, diagnostico: str | None = None, categoria: str | None = None
+) -> ProblemaPaciente:
+    _exigir_estado(problema, {ProblemaPaciente.Estado.POR_CONFIRMAR}, "confirmar")
+    if diagnostico is not None and diagnostico.strip():
+        problema.diagnostico = diagnostico.strip()
+    if categoria:
+        problema.categoria = categoria
+    problema.estado = ProblemaPaciente.Estado.POR_TOMAR
+    problema.confirmado_por = usuario
+    problema.fecha_confirmacion = timezone.now()
+    problema.save()
+    _registrar_movimiento_problema(problema, usuario, "Problema confirmado")
+    return problema
+
+
+@transaction.atomic
+def descartar_problema(problema: ProblemaPaciente, usuario, notas: str) -> ProblemaPaciente:
+    _exigir_estado(
+        problema,
+        {ProblemaPaciente.Estado.POR_CONFIRMAR, ProblemaPaciente.Estado.POR_TOMAR},
+        "descartar",
+    )
+    problema.notas_cierre = _exigir_notas(notas)
+    problema.estado = ProblemaPaciente.Estado.CERRADO
+    problema.fecha_cierre = timezone.now()
+    problema.save()
+    _registrar_movimiento_problema(problema, usuario, "Problema descartado")
+    return problema
+
+
+@transaction.atomic
+def tomar_problema(problema: ProblemaPaciente, usuario) -> ProblemaPaciente:
+    """Un solo kine puede tomarlo: el UPDATE condicional evita que dos lo tomen a la vez."""
+    tomadas = ProblemaPaciente.objects.filter(
+        pk=problema.pk,
+        estado=ProblemaPaciente.Estado.POR_TOMAR,
+        kine_asignado__isnull=True,
+    ).update(kine_asignado=usuario, estado=ProblemaPaciente.Estado.EN_ATENCION, actualizado_en=timezone.now())
+    if not tomadas:
+        raise ValidationError({"detail": "Este problema ya fue tomado o aún no está confirmado."})
+    problema.refresh_from_db()
+    _registrar_movimiento_problema(problema, usuario, "Problema tomado")
+    return problema
+
+
+@transaction.atomic
+def cerrar_problema(problema: ProblemaPaciente, usuario, notas: str) -> ProblemaPaciente:
+    _exigir_estado(problema, {ProblemaPaciente.Estado.EN_ATENCION}, "cerrar")
+    problema.notas_cierre = _exigir_notas(notas)
+    problema.estado = ProblemaPaciente.Estado.CERRADO
+    problema.fecha_cierre = timezone.now()
+    problema.save()
+    _registrar_movimiento_problema(problema, usuario, "Problema cerrado")
+    return problema
