@@ -64,7 +64,7 @@ export default function ColumnaLateral({
         ) : (
           notasFijadas.map((n) => (
             <div key={n.id}>
-              <p className="whitespace-pre-wrap text-slate-800 dark:text-ink-black-50">{n.texto}</p>
+              <p className="whitespace-pre-wrap break-words text-slate-800 dark:text-ink-black-50">{n.texto}</p>
               <p className="text-[11px] font-medium text-slate-500 dark:text-ink-black-300">
                 {n.tipo_label}
                 {n.autor_nombre ? ` · ${n.autor_nombre}` : ''}

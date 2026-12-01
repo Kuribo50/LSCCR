@@ -142,6 +142,12 @@ export default function HistoriaTimeline({
                         </span>
                       </div>
                       {e.descripcion && <p className="text-xs font-medium text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>}
+                      {e.fecha_programada && e.tipo.startsWith('AGENDA_') && (
+                        <p className="text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
+                          Cita del {fmtFechaHora(e.fecha_programada)}
+                          {e.nueva_fecha ? ` → ${fmtFechaHora(e.nueva_fecha)}` : ''}
+                        </p>
+                      )}
 
                       {editandoNota === e.id && e.tipo === 'NOTA' ? (
                         <EditorTexto
@@ -159,7 +165,7 @@ export default function HistoriaTimeline({
                         />
                       ) : (
                         e.observacion && (
-                          <p className="mt-0.5 whitespace-pre-wrap text-[13px] text-slate-700 dark:text-ink-black-100">{e.observacion}</p>
+                          <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px] text-slate-700 dark:text-ink-black-100">{e.observacion}</p>
                         )
                       )}
 
@@ -210,10 +216,10 @@ export default function HistoriaTimeline({
                                 {e.fijada ? <BsPinFill size={11} aria-hidden="true" /> : <BsPin size={11} aria-hidden="true" />}
                                 {e.fijada ? 'Desfijar' : 'Fijar'}
                               </button>
-                              <button type="button" className={botonSecundario} onClick={() => setEditandoNota(e.id)}>
+                              <button type="button" className={botonSecundario} disabled={guardando} onClick={() => setEditandoNota(e.id)}>
                                 <FiEdit2 size={12} aria-hidden="true" /> Editar
                               </button>
-                              <button type="button" className={botonPeligro} onClick={() => setBorrando(e)}>
+                              <button type="button" className={botonPeligro} disabled={guardando} onClick={() => setBorrando(e)}>
                                 <FiTrash2 size={12} aria-hidden="true" /> Borrar
                               </button>
                             </>
@@ -276,6 +282,7 @@ function EditorMotivo({
         value={motivo}
         onChange={(ev) => setMotivo(ev.target.value)}
         aria-label="Motivo de la falta"
+        autoFocus
         placeholder="O escribe otro motivo"
         className="mt-2 h-8 w-full max-w-sm rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-blue-400 dark:border-ink-black-600 dark:bg-ink-black-800"
       />
@@ -300,6 +307,7 @@ function EditorTexto({
         onChange={(ev) => setTexto(ev.target.value)}
         aria-label={etiqueta}
         rows={3}
+        autoFocus
         className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-400 dark:border-ink-black-600 dark:bg-ink-black-800"
       />
       <div className="mt-1.5 flex gap-1.5">
