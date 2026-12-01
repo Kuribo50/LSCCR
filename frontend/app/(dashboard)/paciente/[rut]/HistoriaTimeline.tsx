@@ -181,7 +181,7 @@ export default function HistoriaTimeline({
                               Justificar
                             </button>
                           )}
-                          {derivacion && puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
+                          {derivacion && derivacion.kine_asignado !== null && puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
                             <button type="button" className={botonSecundario} onClick={() => onLlamarDeNuevo(derivacion)}>
                               <FiPhone size={12} aria-hidden="true" /> Llamar de nuevo
                             </button>

@@ -79,15 +79,16 @@ export function puedeJustificar(e: EventoHistoria): boolean {
   return tieneInasistencia && !e.justificada;
 }
 
-const ESTADOS_ACTIVOS: Estado[] = ["PENDIENTE", "RESCATE", "INGRESADO"];
+/** Los llamados son de espera y rescate (igual que la pantalla de Llamados). */
+const ESTADOS_DE_LLAMADO: Estado[] = ["PENDIENTE", "RESCATE"];
 
-/** "Llamar de nuevo" solo en el último contacto sin respuesta de una derivación activa. */
+/** "Llamar de nuevo" solo en el último contacto sin respuesta de una derivación en espera o rescate. */
 export function puedeLlamarDeNuevo(e: EventoHistoria, esUltimoContacto: boolean, estadoDerivacion: Estado): boolean {
   return (
     e.tipo === "CONTACTO" &&
     e.resultado !== "CONTESTA_CONFIRMADO" &&
     esUltimoContacto &&
-    ESTADOS_ACTIVOS.includes(estadoDerivacion)
+    ESTADOS_DE_LLAMADO.includes(estadoDerivacion)
   );
 }
 

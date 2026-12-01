@@ -78,6 +78,9 @@ describe("puedeLlamarDeNuevo", () => {
   const sinRespuesta = ev("CONTACTO", "2026-11-01T00:00:00", { resultado: "NO_CONTESTA" });
   it("sí para el último sin respuesta de una derivación activa", () =>
     expect(puedeLlamarDeNuevo(sinRespuesta, true, "PENDIENTE")).toBe(true));
+  it("también en rescate", () => expect(puedeLlamarDeNuevo(sinRespuesta, true, "RESCATE")).toBe(true));
+  it("no si el paciente ya está ingresado: los llamados son de espera y rescate", () =>
+    expect(puedeLlamarDeNuevo(sinRespuesta, true, "INGRESADO")).toBe(false));
   it("no si la derivación está cerrada", () =>
     expect(puedeLlamarDeNuevo(sinRespuesta, true, "ALTA_MEDICA")).toBe(false));
   it("no si fue confirmado", () =>
