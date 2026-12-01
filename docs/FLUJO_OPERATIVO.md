@@ -175,6 +175,22 @@ unico por paciente: el problema principal vive en `Paciente` y los demas en
 Las transiciones viven en `apps/pacientes/services.py`; citas, llamados e
 inasistencias siguen siendo por paciente, no por problema.
 
+La ficha muestra los diagnosticos como una lista con una linea por ingreso
+(`GET /pacientes/<id>/diagnosticos/`, `apps/pacientes/ingresos.py`; diseno en
+`docs/superpowers/specs/2026-12-01-diagnosticos-ingresos-design.md`):
+
+- **Ingreso**: el primer paso del paciente por la lista.
+- **Reingreso**: cada regreso desde un estado final (alta, egreso, abandono,
+  derivado) abre una linea nueva con su fecha. Se reconstruye del historial de
+  cambios de estado (`MovimientoPaciente`); un cambio hecho sin pasar por el
+  historial (por ejemplo "deshacer" un llamado) no deja detalle.
+- **Otra derivacion**: un `ProblemaPaciente`, con su kine, la fecha en que se
+  tomo (`fecha_toma`) y la de cierre.
+
+Cada linea muestra "Derivado", "Ingresado" y "Egresado"; lo que no existe se
+muestra como "sin dato", no se inventa. Las filas de otra derivacion llevan los
+botones de confirmar, descartar, tomar y cerrar.
+
 Los diagnosticos de varias lineas ya cargados se convierten con
 `manage.py separar_problemas_existentes` (simula por defecto; `--aplicar`
 exige `--respaldo RUTA.csv` fuera del repositorio).
