@@ -195,6 +195,42 @@ Los diagnosticos de varias lineas ya cargados se convierten con
 `manage.py separar_problemas_existentes` (simula por defecto; `--aplicar`
 exige `--respaldo RUTA.csv` fuera del repositorio).
 
+### Categorias por diagnostico
+
+La categoria de un paciente sale de su diagnostico, no de su edad. "Mayor o igual 65" es
+un dato (la ficha muestra "Mayor 65" junto a la edad): una persona de 65 anos o mas es
+ademas Lumbagos, Hombros, Artrosis, etc. Esta es la Fase 1 de
+`docs/superpowers/specs/2026-12-01-categorias-por-diagnostico-design.md` (la Fase 2 agrega
+varias categorias por paciente y la Fase 3 la revision en la importacion).
+
+Cada linea del diagnostico se clasifica en tres capas (`apps/pacientes/categorias.py`):
+
+1. Catalogo `DiagnosticoCatalogo`: la tabla "diagnostico -> hoja destino" de la hoja
+   CATEGORIAS de la planilla del equipo. Coincidencia exacta, sin tildes ni mayusculas.
+   Manda.
+2. Reglas por palabras clave (`services.categoria_por_diagnostico`): respaldo; categoria
+   provisoria.
+3. Lo demas va a Otros neuros (regla de la planilla) y se marca "a revisar".
+
+Orden de las categorias (el de las hojas de la planilla): AATT, Artrosis, Hombros, Lumbagos,
+SDNT, Otros neuros, SDT, Neuro prioritarios; despues Dupla y No categorizado. "Neuro
+prioritarios" es una categoria nueva (ACV, Parkinson y secuelas) y "OA menor 65" ahora se
+llama "Artrosis".
+
+Comandos (simulan por defecto; `--aplicar` exige `--respaldo RUTA.csv` fuera del
+repositorio y no sobrescribe un archivo existente):
+
+- `manage.py sembrar_catalogo_categorias ARCHIVO.xlsx [--aplicar] [--reemplazar-demo]`:
+  carga la tabla de la planilla al catalogo.
+- `manage.py recalcular_categorias [--aplicar --respaldo RUTA.csv] [--revisar RUTA.csv]`:
+  recalcula la categoria de los pacientes con "Mayor o igual 65" y de los Otros neuros que
+  son Neuro prioritarios. Los demas no cambian; los que no coinciden con su diagnostico
+  solo se listan.
+
+Al importar, la categoria sale del diagnostico (catalogo y reglas). Una columna de categoria
+con "Mayor o igual 65" se trata como dato de edad, y se aceptan los nombres de hoja de la
+planilla (Artrosis, Hombro doloroso, Otros neuromusculares, Neuro prioritarios).
+
 ## Telefonos
 
 Las planillas de derivacion del CESFAM no traen telefono, y sin telefono el
