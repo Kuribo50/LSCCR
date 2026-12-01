@@ -1075,7 +1075,8 @@ class ReversionCargaTests(APITestCase):
 
         self.existente.refresh_from_db()
         self.assertEqual(self.existente.n_meses_espera, meses_antes + 1)
-        self.assertIn("Hombro doloroso", self.existente.diagnostico)
+        self.assertEqual(self.existente.diagnostico, "Lumbago")
+        self.assertTrue(self.existente.problemas.filter(diagnostico__icontains="Hombro doloroso").exists())
         self.assertEqual(self.existente.telefono, "+56912345678")
         self.assertTrue(Paciente.objects.filter(rut="222222222").exists())
 

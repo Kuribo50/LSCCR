@@ -1,6 +1,7 @@
 import csv
 import json
 import re
+import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
 from io import BytesIO
@@ -21,10 +22,11 @@ from rest_framework.views import APIView
 
 from apps.pacientes.exports import crear_excel_pacientes, excel_response
 from apps.pacientes.diagnosticos import registrar_diagnosticos
-from apps.pacientes.models import MovimientoPaciente, ObservacionPaciente, Paciente
+from apps.pacientes.models import MovimientoPaciente, ObservacionPaciente, Paciente, ProblemaPaciente
 from apps.pacientes.services import (
     ESTADOS_FINALES,
     categoria_por_diagnostico,
+    categorias_clinicas,
     crear_observaciones_iniciales,
     prioridad_normalizada,
     sincronizar_observaciones,
@@ -838,16 +840,37 @@ def _archivo_desde_texto_pegado(texto: str):
     return ContentFile(buffer.getvalue(), name="pegado_planilla_ccr.xlsx")
 
 
-def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario) -> dict:
-    """Suma el diagnóstico de la nueva derivación a pacientes recurrentes.
+def _texto_comparable(texto: str) -> str:
+    """Mayúsculas, sin tildes y con espacios simples: para comparar diagnósticos."""
+    sin_tildes = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode()
+    return " ".join(sin_tildes.upper().split())
 
-    Devuelve los efectos (diagnóstico previo y movimientos creados) para poder
-    revertir la carga.
+
+def _problemas_conocidos(paciente: Paciente) -> dict:
+    """Categorías clínicas y textos de lo que el paciente ya tiene (principal y problemas)."""
+    categorias = set(categorias_clinicas(paciente.diagnostico))
+    if paciente.categoria not in {Paciente.Categoria.MAS65, Paciente.Categoria.BORRADOR}:
+        categorias.add(paciente.categoria)
+    textos = [_texto_comparable(paciente.diagnostico)]
+    for problema in paciente.problemas.all():
+        textos.append(_texto_comparable(problema.diagnostico))
+        if problema.categoria != Paciente.Categoria.BORRADOR:
+            categorias.add(problema.categoria)
+    return {"categorias": categorias, "textos": textos}
+
+
+def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importaciones: dict | None = None) -> dict:
+    """Crea un problema por confirmar cuando un RUT que ya existe llega con otro problema.
+
+    Un problema es nuevo si su categoría clínica no coincide con ninguna que el
+    paciente ya tiene; si no se puede clasificar, si su texto no está incluido en
+    lo que ya tiene. El diagnóstico del paciente no se modifica. Devuelve los ids
+    creados para poder revertir la carga.
     """
+    importaciones = importaciones or {}
     movimientos: list[MovimientoPaciente] = []
-    pacientes_actualizados: list[Paciente] = []
-    diagnosticos_previos: list[dict] = []
-    vistos: set[tuple[int, str]] = set()
+    problemas_creados: list[ProblemaPaciente] = []
+    conocidos: dict[int, dict] = {}
 
     for registro in registros:
         if not registro.get("es_duplicado") or not registro.get("rut"):
@@ -858,39 +881,43 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario) -> dict:
         paciente = _paciente_vinculado_por_registro(registro)
         if not paciente:
             continue
-        key = (paciente.id, diagnostico.upper())
-        if key in vistos:
+        info = conocidos.setdefault(paciente.id, _problemas_conocidos(paciente))
+        texto = _texto_comparable(diagnostico)
+        if any(texto in conocido for conocido in info["textos"]):
             continue
-        vistos.add(key)
+        categorias_fila = categorias_clinicas(diagnostico)
+        if categorias_fila and not info["categorias"].isdisjoint(categorias_fila):
+            continue
 
-        diagnostico_actual = paciente.diagnostico or ""
-        if diagnostico.upper() not in diagnostico_actual.upper():
-            paciente.diagnostico = (
-                f"{diagnostico_actual}\n{diagnostico}"
-                if diagnostico_actual.strip()
-                else diagnostico
-            )
-            pacientes_actualizados.append(paciente)
-            diagnosticos_previos.append({"id": paciente.id, "previo": diagnostico_actual, "nuevo": paciente.diagnostico})
-
+        fecha = parsear_fecha(registro.get("fecha_derivacion")) or paciente.fecha_derivacion
+        importacion = importaciones.get((fecha.month, fecha.year)) or next(iter(importaciones.values()), None)
+        problema = ProblemaPaciente.objects.create(
+            paciente=paciente,
+            diagnostico=diagnostico,
+            categoria=categorias_fila[0] if categorias_fila else Paciente.Categoria.BORRADOR,
+            fecha_derivacion=fecha,
+            importacion_origen=importacion,
+        )
+        problemas_creados.append(problema)
+        info["textos"].append(texto)
+        info["categorias"].update(categorias_fila)
         movimientos.append(
             MovimientoPaciente(
                 paciente=paciente,
                 usuario=usuario,
-                estado_anterior=None,
+                estado_anterior=paciente.estado,
                 estado_nuevo=paciente.estado,
                 notas=(
-                    "Diagnóstico agregado desde importación recurrente: "
-                    f"{diagnostico}. Hoja {registro.get('hoja') or '-'}, fila {registro.get('fila') or '-'}."
+                    f"Problema nuevo por confirmar: {diagnostico}. Derivado el {fecha.strftime('%d/%m/%Y')}. "
+                    f"Hoja {registro.get('hoja') or '-'}, fila {registro.get('fila') or '-'}."
                 ),
             )
         )
 
-    if pacientes_actualizados:
-        Paciente.objects.bulk_update(pacientes_actualizados, ["diagnostico"], batch_size=200)
     creados = MovimientoPaciente.objects.bulk_create(movimientos, batch_size=200) if movimientos else []
     return {
-        "diagnosticos": diagnosticos_previos,
+        "problemas": [p.pk for p in problemas_creados],
+        "diagnosticos": [],
         "movimientos": [m.pk for m in creados if m.pk],
     }
 
@@ -1098,8 +1125,11 @@ def _procesar_importacion_archivo(
                 MovimientoPaciente.objects.bulk_create(movimientos_iniciales, batch_size=200)
             resultado["importados"] = len(creados)
 
-        efectos_diagnostico = _agregar_diagnosticos_recurrentes(resultado.get("registros", []), request.user)
+        efectos_diagnostico = _agregar_diagnosticos_recurrentes(
+            resultado.get("registros", []), request.user, importaciones=nuevas_importaciones
+        )
         efectos["diagnosticos"] = efectos_diagnostico["diagnosticos"]
+        efectos["problemas"] = efectos_diagnostico["problemas"]
         efectos["movimientos"].extend(efectos_diagnostico["movimientos"])
 
         ruts_duplicados = {
