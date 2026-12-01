@@ -2064,3 +2064,93 @@ class DiagnosticosDuplicadosTests(APITestCase):
         self.assertIn(["PARKINSON", "PARKISON"], grupos)
         self.assertFalse(any("SD DOLOROSO TRAUMATICO" in g for g in grupos))
         self.assertFalse(any("LUMBAGO" in g for g in grupos))
+
+
+class PerfilHistoriaTests(APITestCase):
+    RUT = "12345678-5"
+
+    def setUp(self):
+        self.kine = Usuario.objects.create_user(
+            rut="11111111-1", password="testpass", nombre="Kine Test", rol=Usuario.Rol.KINE
+        )
+        self.otro_kine = Usuario.objects.create_user(
+            rut="44444444-4", password="testpass", nombre="Otro Kine", rol=Usuario.Rol.KINE
+        )
+        self.admin = Usuario.objects.create_user(
+            rut="22222222-2", password="testpass", nombre="Admin Test", rol=Usuario.Rol.ADMIN
+        )
+        self.client.force_authenticate(self.admin)
+
+    def crear_paciente(self, **overrides):
+        data = {
+            "fecha_derivacion": timezone.localdate(),
+            "percapita_desde": "CESFAM",
+            "nombre": "Paciente Test",
+            "rut": self.RUT,
+            "edad": 45,
+            "diagnostico": "Lumbago",
+            "profesional": "KINESIOLOGO",
+            "prioridad": Paciente.Prioridad.MODERADA,
+            "categoria": Paciente.Categoria.LUMBAGOS,
+            "kine_asignado": self.kine,
+        }
+        data.update(overrides)
+        return Paciente.objects.create(**data)
+
+    def perfil(self):
+        return self.client.get(f"/api/pacientes/perfil/{self.RUT}/")
+
+    def test_perfil_historia_mezcla_derivaciones_en_orden_desc(self):
+        vieja = self.crear_paciente(fecha_derivacion=timezone.localdate() - timedelta(days=200))
+        nueva = self.crear_paciente()
+        mov_viejo = MovimientoPaciente.objects.create(
+            paciente=vieja, usuario=self.admin, estado_anterior="PENDIENTE", estado_nuevo="ALTA_MEDICA", notas="Alta"
+        )
+        mov_nuevo = MovimientoPaciente.objects.create(
+            paciente=nueva, usuario=self.admin, estado_anterior="PENDIENTE", estado_nuevo="INGRESADO", notas="Ingreso"
+        )
+        MovimientoPaciente.objects.filter(pk=mov_viejo.pk).update(fecha=timezone.now() - timedelta(days=100))
+        MovimientoPaciente.objects.filter(pk=mov_nuevo.pk).update(fecha=timezone.now() - timedelta(days=1))
+
+        historia = self.perfil().data["historia"]
+
+        self.assertEqual([e["id_ccr"] for e in historia], [nueva.id_ccr, vieja.id_ccr])
+
+    def test_perfil_historia_incluye_notas_reales(self):
+        paciente = self.crear_paciente(observaciones="Texto legacy")
+        ObservacionPaciente.objects.create(paciente=paciente, texto="Nota real", autor=self.admin)
+
+        historia = self.perfil().data["historia"]
+
+        self.assertEqual([(e["tipo"], e["observacion"]) for e in historia], [("NOTA", "Nota real")])
+
+    def test_perfil_notas_fijadas_solo_las_fijadas(self):
+        paciente = self.crear_paciente()
+        ObservacionPaciente.objects.create(paciente=paciente, texto="Suelta", autor=self.admin)
+        ObservacionPaciente.objects.create(paciente=paciente, texto="Fijada", autor=self.admin, fijada=True)
+
+        fijadas = self.perfil().data["notas_fijadas"]
+
+        self.assertEqual([n["texto"] for n in fijadas], ["Fijada"])
+        self.assertIn("puede_editar", fijadas[0])
+
+    def test_perfil_nota_ajena_no_editable_para_kine_no_encargado(self):
+        paciente = self.crear_paciente()
+        ObservacionPaciente.objects.create(paciente=paciente, texto="De otro", autor=self.otro_kine)
+
+        self.client.force_authenticate(self.kine)
+        como_kine = self.perfil().data["historia"][0]
+        self.client.force_authenticate(self.admin)
+        como_admin = self.perfil().data["historia"][0]
+
+        self.assertIs(como_kine["puede_editar"], False)
+        self.assertIs(como_admin["puede_editar"], True)
+
+    def test_perfil_sin_eventos_devuelve_historia_vacia(self):
+        self.crear_paciente()
+
+        response = self.perfil()
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["historia"], [])
+        self.assertEqual(response.data["notas_fijadas"], [])

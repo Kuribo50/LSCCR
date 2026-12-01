@@ -1558,7 +1558,13 @@ class PerfilPacienteView(BloqueaMedicoMixin, APIView):
             movimientos = MovimientoPaciente.objects.filter(paciente=p).select_related("usuario").order_by("-fecha")
             p_data["movimientos"] = MovimientoPacienteSerializer(movimientos, many=True).data
             derivaciones_data.append(p_data)
-            
+
+        historia = []
+        for p in pacientes:
+            historia.extend(construir_historia(p, request.user, incluir_notas=True))
+        historia.sort(key=lambda evento: evento["fecha"], reverse=True)
+        notas_fijadas = ObservacionPaciente.objects.filter(paciente__in=pacientes, fijada=True).select_related("autor")
+
         return Response({
             "rut": latest.rut,
             "nombre": latest.nombre,
@@ -1567,7 +1573,11 @@ class PerfilPacienteView(BloqueaMedicoMixin, APIView):
             "sector_oficial": latest.sector_oficial,
             "sector_cesfam": latest.sector_cesfam,
             "mayor_60": latest.mayor_60,
-            "derivaciones": derivaciones_data
+            "derivaciones": derivaciones_data,
+            "historia": historia,
+            "notas_fijadas": ObservacionPacienteSerializer(
+                notas_fijadas, many=True, context={"request": request}
+            ).data,
         })
 
 
