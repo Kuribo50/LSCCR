@@ -1,0 +1,304 @@
+'use client'
+
+import { useMemo, useState } from 'react'
+import { FiEdit2, FiPhone, FiPlus, FiTrash2 } from 'react-icons/fi'
+import { BsPin, BsPinFill } from 'react-icons/bs'
+import { api } from '@/lib/api'
+import { getErrorMessage } from '@/lib/errors'
+import { useToast } from '@/lib/toast-context'
+import { MOTIVOS_FRECUENTES } from '@/lib/inasistencias'
+import { botonPeligro, botonPrimario, botonSecundario } from '@/lib/botones'
+import {
+  agruparPorMes, FILTROS_HISTORIA, filtrarHistoria, puedeJustificar, puedeLlamarDeNuevo,
+  type EventoHistoria, type FiltroHistoria,
+} from '@/lib/historia'
+import type { Paciente } from '@/lib/types'
+import ConfirmDialog from '@/components/ConfirmDialog'
+
+/** Color del punto por tipo de evento: acento visual, el texto siempre dice lo mismo. */
+function colorPunto(tipo: string) {
+  if (tipo === 'INASISTENCIA' || tipo === 'AGENDA_NO_ASISTIO') return 'bg-red-500'
+  if (tipo === 'CONTACTO') return 'bg-sky-500'
+  if (tipo.startsWith('AGENDA_') || tipo === 'ACTIVIDAD_GRUPAL') return 'bg-violet-500'
+  if (tipo === 'NOTA') return 'bg-amber-500'
+  return 'bg-emerald-500'
+}
+
+function fmtFechaHora(valor: string) {
+  const d = new Date(valor)
+  if (Number.isNaN(d.getTime())) return ''
+  const hora = d.getHours() === 0 && d.getMinutes() === 0 ? '' : ` ${d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })}`
+  return `${d.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' })}${hora}`
+}
+
+interface Props {
+  eventos: EventoHistoria[]
+  derivaciones: Paciente[]
+  /** Replica del backend: Administrador y profesionales pueden actuar; el Médico no entra a esta pantalla. */
+  puedeActuar: boolean
+  onLlamarDeNuevo: (derivacion: Paciente) => void
+  /** Tras justificar o tocar una nota, la página recarga el perfil. */
+  onCambio: () => void
+  onNuevaNota: () => void
+}
+
+export default function HistoriaTimeline({
+  eventos, derivaciones, puedeActuar, onLlamarDeNuevo, onCambio, onNuevaNota,
+}: Props) {
+  const { success: toastSuccess, error: toastError } = useToast()
+  const [filtro, setFiltro] = useState<FiltroHistoria>('TODO')
+  const [justificando, setJustificando] = useState<string | null>(null)
+  const [editandoNota, setEditandoNota] = useState<number | null>(null)
+  const [borrando, setBorrando] = useState<EventoHistoria | null>(null)
+  const [guardando, setGuardando] = useState(false)
+
+  const actual = derivaciones[0]
+  const grupos = useMemo(() => agruparPorMes(filtrarHistoria(eventos, filtro)), [eventos, filtro])
+  // El primer contacto de cada derivación (la lista viene de lo más reciente) es el último que se hizo.
+  const ultimoContacto = useMemo(() => {
+    const m = new Map<number, number>()
+    for (const e of eventos) if (e.tipo === 'CONTACTO' && !m.has(e.paciente_id)) m.set(e.paciente_id, e.id)
+    return m
+  }, [eventos])
+
+  async function ejecutar(accion: () => Promise<unknown>, mensaje: string, alTerminar?: () => void) {
+    setGuardando(true)
+    try {
+      await accion()
+      toastSuccess(mensaje)
+      alTerminar?.()
+      onCambio()
+    } catch (e) {
+      toastError(getErrorMessage(e, 'No se pudo guardar el cambio.'))
+    } finally {
+      setGuardando(false)
+    }
+  }
+
+  const clave = (e: EventoHistoria) => `${e.tipo}-${e.id}`
+
+  return (
+    <section aria-label="Historia del paciente">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar historia">
+          {FILTROS_HISTORIA.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filtro === f.id}
+              onClick={() => setFiltro(f.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+                filtro === f.id
+                  ? 'border-[color:var(--action)] bg-[color:var(--action)] text-white'
+                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {puedeActuar && (
+          <button type="button" onClick={onNuevaNota} className={botonPrimario}>
+            <FiPlus size={13} aria-hidden="true" /> Nota
+          </button>
+        )}
+      </div>
+
+      {grupos.length === 0 ? (
+        <p className="py-10 text-center text-sm font-medium text-[color:var(--text-muted)]">
+          {eventos.length === 0 ? 'Aún no hay movimientos.' : 'No hay movimientos de este tipo.'}
+        </p>
+      ) : (
+        grupos.map((grupo) => (
+          <div key={grupo.clave} className="mt-6">
+            <h3 className="text-[11px] font-extrabold uppercase tracking-wide text-[color:var(--text-muted)]">
+              {grupo.etiqueta}
+            </h3>
+            <ul className="mt-1 divide-y divide-slate-100 dark:divide-ink-black-700">
+              {grupo.eventos.map((e) => {
+                const derivacion = derivaciones.find((d) => d.id === e.paciente_id)
+                const k = clave(e)
+                return (
+                  <li key={k} className="flex gap-3 py-3">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${colorPunto(e.tipo)}`} aria-hidden="true" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-2">
+                        <p className="text-sm font-bold text-[color:var(--text-primary)]">{e.titulo}</p>
+                        {e.tipo === 'NOTA' && e.fijada && (
+                          <span className="text-[11px] font-bold text-amber-700 dark:text-amber-200">Fijada</span>
+                        )}
+                        <span className="text-xs text-[color:var(--text-muted)]">
+                          {fmtFechaHora(e.fecha)}
+                          {e.usuario_nombre ? ` · ${e.usuario_nombre}` : ''}
+                          {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
+                        </span>
+                      </div>
+                      {e.descripcion && <p className="text-xs text-[color:var(--text-secondary)]">{e.descripcion}</p>}
+
+                      {editandoNota === e.id && e.tipo === 'NOTA' ? (
+                        <EditorTexto
+                          inicial={e.observacion}
+                          etiqueta="Texto de la nota"
+                          guardando={guardando}
+                          onCancelar={() => setEditandoNota(null)}
+                          onGuardar={(texto) =>
+                            void ejecutar(
+                              () => api.patch(`/observaciones-paciente/${e.id}/`, { texto }),
+                              'Nota actualizada.',
+                              () => setEditandoNota(null),
+                            )
+                          }
+                        />
+                      ) : (
+                        e.observacion && (
+                          <p className="mt-0.5 whitespace-pre-wrap text-sm text-[color:var(--text-primary)]">{e.observacion}</p>
+                        )
+                      )}
+
+                      {justificando === k && (
+                        <EditorMotivo
+                          guardando={guardando}
+                          onCancelar={() => setJustificando(null)}
+                          onGuardar={(motivo) =>
+                            void ejecutar(
+                              () =>
+                                api.post(`/pacientes/${e.paciente_id}/justificar-inasistencia/`, {
+                                  inasistencia: e.tipo === 'INASISTENCIA' ? e.id : e.inasistencia_id,
+                                  justificada: true,
+                                  motivo,
+                                }),
+                              'Falta justificada.',
+                              () => setJustificando(null),
+                            )
+                          }
+                        />
+                      )}
+
+                      {puedeActuar && (
+                        <div className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
+                          {puedeJustificar(e) && justificando !== k && (
+                            <button type="button" className={botonSecundario} onClick={() => setJustificando(k)}>
+                              Justificar
+                            </button>
+                          )}
+                          {derivacion && puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
+                            <button type="button" className={botonSecundario} onClick={() => onLlamarDeNuevo(derivacion)}>
+                              <FiPhone size={12} aria-hidden="true" /> Llamar de nuevo
+                            </button>
+                          )}
+                          {e.tipo === 'NOTA' && e.puede_editar && (
+                            <>
+                              <button
+                                type="button"
+                                className={botonSecundario}
+                                disabled={guardando}
+                                onClick={() =>
+                                  void ejecutar(
+                                    () => api.patch(`/observaciones-paciente/${e.id}/`, { fijada: !e.fijada }),
+                                    e.fijada ? 'Nota desfijada.' : 'Nota fijada.',
+                                  )
+                                }
+                              >
+                                {e.fijada ? <BsPinFill size={11} aria-hidden="true" /> : <BsPin size={11} aria-hidden="true" />}
+                                {e.fijada ? 'Desfijar' : 'Fijar'}
+                              </button>
+                              <button type="button" className={botonSecundario} onClick={() => setEditandoNota(e.id)}>
+                                <FiEdit2 size={12} aria-hidden="true" /> Editar
+                              </button>
+                              <button type="button" className={botonPeligro} onClick={() => setBorrando(e)}>
+                                <FiTrash2 size={12} aria-hidden="true" /> Borrar
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ))
+      )}
+
+      <ConfirmDialog
+        isOpen={borrando !== null}
+        title="Borrar nota"
+        message="La nota se elimina de la historia y no se puede recuperar."
+        confirmLabel="Borrar"
+        loading={guardando}
+        onCancel={() => setBorrando(null)}
+        onConfirm={() => {
+          const nota = borrando
+          if (!nota) return
+          void ejecutar(() => api.delete(`/observaciones-paciente/${nota.id}/`), 'Nota eliminada.', () => setBorrando(null))
+        }}
+      />
+    </section>
+  )
+}
+
+/** Motivo de la falta: opciones frecuentes con un clic y campo libre. */
+function EditorMotivo({
+  guardando, onCancelar, onGuardar,
+}: { guardando: boolean; onCancelar: () => void; onGuardar: (motivo: string) => void }) {
+  const [motivo, setMotivo] = useState('')
+  return (
+    <div className="mt-2">
+      <p className="text-[11px] font-bold text-[color:var(--text-secondary)]">¿Por qué no asistió?</p>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {MOTIVOS_FRECUENTES.map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={motivo === m}
+            onClick={() => setMotivo(m)}
+            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+              motivo === m
+                ? 'border-[color:var(--action)] bg-[color:var(--action)] text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200'
+            }`}
+          >
+            {m}
+          </button>
+        ))}
+      </div>
+      <input
+        value={motivo}
+        onChange={(ev) => setMotivo(ev.target.value)}
+        aria-label="Motivo de la falta"
+        placeholder="O escribe otro motivo"
+        className="mt-2 h-8 w-full max-w-sm rounded-lg border border-slate-200 bg-white px-2 text-sm outline-none focus:border-blue-400 dark:border-ink-black-600 dark:bg-ink-black-800"
+      />
+      <div className="mt-2 flex gap-1.5">
+        <button type="button" className={botonPrimario} disabled={guardando || !motivo.trim()} onClick={() => onGuardar(motivo.trim())}>
+          Guardar
+        </button>
+        <button type="button" className={botonSecundario} onClick={onCancelar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
+
+function EditorTexto({
+  inicial, etiqueta, guardando, onCancelar, onGuardar,
+}: { inicial: string; etiqueta: string; guardando: boolean; onCancelar: () => void; onGuardar: (texto: string) => void }) {
+  const [texto, setTexto] = useState(inicial)
+  return (
+    <div className="mt-1">
+      <textarea
+        value={texto}
+        onChange={(ev) => setTexto(ev.target.value)}
+        aria-label={etiqueta}
+        rows={3}
+        className="w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-400 dark:border-ink-black-600 dark:bg-ink-black-800"
+      />
+      <div className="mt-1.5 flex gap-1.5">
+        <button type="button" className={botonPrimario} disabled={guardando || !texto.trim()} onClick={() => onGuardar(texto.trim())}>
+          Guardar
+        </button>
+        <button type="button" className={botonSecundario} onClick={onCancelar}>Cancelar</button>
+      </div>
+    </div>
+  )
+}
