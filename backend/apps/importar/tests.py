@@ -906,8 +906,9 @@ class ParsearFechaYCategoriaTests(APITestCase):
         for diagnostico, esperada in casos.items():
             with self.subTest(diagnostico=diagnostico):
                 self.assertEqual(categoria_por_diagnostico(diagnostico, 40), esperada)
+        # La edad no decide la categoría: sale del diagnóstico.
         self.assertEqual(
-            categoria_por_diagnostico("SD DOLOROSO NO TRAUMÁTICO", 70), Paciente.Categoria.MAS65
+            categoria_por_diagnostico("SD DOLOROSO NO TRAUMÁTICO", 70), Paciente.Categoria.SDNT
         )
 
 
@@ -927,8 +928,8 @@ class CompletarEdadesTests(APITestCase):
         self.assertEqual(completadas, 1)
         self.assertEqual(sin_edad.edad, 72)
         self.assertTrue(sin_edad.mayor_60)
-        # Con 72 anios pasa a la categoria de mayores de 65.
-        self.assertEqual(sin_edad.categoria, Paciente.Categoria.MAS65)
+        # La edad no cambia la categoría: sigue saliendo del diagnóstico.
+        self.assertEqual(sin_edad.categoria, Paciente.Categoria.LUMBAGOS)
         self.assertIn("Edad tomada de otra derivación", sin_edad.observaciones)
         self.assertEqual(registros[1]["edad"], 72)
 
