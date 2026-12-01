@@ -56,7 +56,7 @@ import FondoPestana from "./FondoPestana";
 import { puedeCorregirDatos } from "@/lib/roles";
 import { AlertaPanel } from "./AlertaChip";
 import ObservacionesPaciente from "./ObservacionesPaciente";
-import ProblemasPaciente from "./ProblemasPaciente";
+import DiagnosticosPaciente from "./DiagnosticosPaciente";
 
 const MotionOverlay = motion.create(ModalOverlay);
 const MotionDialog = motion.create(Dialog);
@@ -538,7 +538,11 @@ export default function FichaPaciente({
               variants={itemEntrada}
               className="rounded-xl border border-slate-200 bg-white p-5 dark:border-ink-black-600 dark:bg-ink-black-800"
             >
-              <Dato label="Diagnóstico" full destacado value={paciente.diagnostico} />
+              {usuario.rol === "MEDICO" ? (
+                <Dato label="Diagnóstico" full destacado value={paciente.diagnostico} />
+              ) : (
+                <DiagnosticosPaciente pacienteId={paciente.id} usuario={usuario} />
+              )}
               <dl className="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 border-t border-slate-100 pt-4 dark:border-ink-black-700 sm:grid-cols-2 xl:grid-cols-3">
                 <Dato label="Teléfono" value={paciente.telefono} />
                 <Dato label="Teléfono recados" value={paciente.telefono_recados} />
@@ -586,12 +590,6 @@ export default function FichaPaciente({
                 )}
               </dl>
             </motion.section>
-
-            {usuario.rol !== "MEDICO" && (
-              <motion.div variants={itemEntrada}>
-                <ProblemasPaciente pacienteId={paciente.id} usuario={usuario} />
-              </motion.div>
-            )}
 
             {usuario.rol !== "MEDICO" && (
               <motion.div variants={itemEntrada}>
