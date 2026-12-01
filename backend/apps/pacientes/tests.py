@@ -778,6 +778,66 @@ class PacienteWorkflowTests(APITestCase):
         self.assertIn("AGENDA_NO_ASISTIO", tipos)
         self.assertNotIn("INASISTENCIA", tipos)
 
+    def test_historial_acciones_incluye_ids_y_derivacion(self):
+        paciente = self.crear_paciente(estado=Paciente.Estado.INGRESADO)
+        MovimientoPaciente.objects.create(
+            paciente=paciente,
+            usuario=self.admin,
+            estado_anterior=Paciente.Estado.PENDIENTE,
+            estado_nuevo=Paciente.Estado.INGRESADO,
+            notas="Ingreso",
+        )
+        LlamadoPaciente.objects.create(
+            paciente=paciente,
+            usuario=self.admin,
+            resultado=LlamadoPaciente.Resultado.CONTESTA_CONFIRMADO,
+        )
+        InasistenciaPaciente.objects.create(
+            paciente=paciente, usuario=self.admin, fecha=timezone.localdate(), motivo="x"
+        )
+
+        response = self.client.get(f"/api/pacientes/{paciente.id}/historial-acciones/")
+
+        acciones = response.data["acciones"]
+        self.assertEqual(len(acciones), 3)
+        for accion in acciones:
+            self.assertIn("id", accion)
+            self.assertEqual(accion["paciente_id"], paciente.id)
+            self.assertEqual(accion["id_ccr"], paciente.id_ccr)
+        por_tipo = {a["tipo"]: a for a in acciones}
+        self.assertIs(por_tipo["INASISTENCIA"]["justificada"], False)
+        self.assertEqual(por_tipo["CONTACTO"]["resultado"], "CONTESTA_CONFIRMADO")
+
+    def test_historial_acciones_agenda_no_asistio_expone_inasistencia_para_justificar(self):
+        paciente = self.crear_paciente(estado=Paciente.Estado.INGRESADO)
+        fecha_programada = timezone.now()
+        RegistroAgendaPaciente.objects.create(
+            paciente=paciente,
+            usuario=self.admin,
+            fecha_programada=fecha_programada,
+            resultado=RegistroAgendaPaciente.Resultado.NO_ASISTIO,
+        )
+        sin_inasistencia = self.client.get(f"/api/pacientes/{paciente.id}/historial-acciones/")
+        self.assertIsNone(sin_inasistencia.data["acciones"][0]["inasistencia_id"])
+
+        inasistencia = InasistenciaPaciente.objects.create(
+            paciente=paciente, usuario=self.admin, fecha=fecha_programada.date(), motivo="x"
+        )
+        response = self.client.get(f"/api/pacientes/{paciente.id}/historial-acciones/")
+
+        accion = response.data["acciones"][0]
+        self.assertEqual(accion["tipo"], "AGENDA_NO_ASISTIO")
+        self.assertEqual(accion["inasistencia_id"], inasistencia.id)
+        self.assertIs(accion["justificada"], False)
+
+    def test_historial_acciones_no_incluye_notas(self):
+        paciente = self.crear_paciente(estado=Paciente.Estado.INGRESADO)
+        ObservacionPaciente.objects.create(paciente=paciente, texto="Nota", autor=self.admin)
+
+        response = self.client.get(f"/api/pacientes/{paciente.id}/historial-acciones/")
+
+        self.assertNotIn("NOTA", {a["tipo"] for a in response.data["acciones"]})
+
     def test_alertas_operativas_retorna_grupos_esperados(self):
         alta = self.crear_paciente(
             prioridad=Paciente.Prioridad.ALTA,

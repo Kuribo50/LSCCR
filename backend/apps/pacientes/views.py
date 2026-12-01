@@ -14,6 +14,7 @@ from rest_framework.response import Response
 from apps.usuarios.models import Usuario
 from apps.usuarios.permissions import BloqueaMedicoMixin, es_encargado
 
+from .historia import AGENDA_MOVIMIENTO_NOTAS, construir_historia
 from .exports import crear_excel_pacientes, excel_response, fecha_archivo_hoy
 from .models import (
     ActividadGrupal,
@@ -112,15 +113,6 @@ MOVIMIENTO_DE_CARGA = re.compile(
     r"paso intermedio|observaci[oó]n del corte|observaci[oó]n vinculada|revisi[oó]n de importaci",
     re.IGNORECASE,
 )
-
-AGENDA_MOVIMIENTO_NOTAS = {
-    "Paciente asistió a atención programada.",
-    "No asiste a atención programada.",
-    "Atención reagendada.",
-    "Cita eliminada desde calendario.",
-}
-
-
 
 def _q_iexact_varios(campo, valor):
     """Filtro sin distinguir mayusculas que acepta varios valores separados por coma."""
@@ -1001,152 +993,10 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
     @action(detail=True, methods=["get"], url_path="historial-acciones")
     def historial_acciones(self, request, pk=None):
         paciente = self.get_object()
-        movimientos = MovimientoPaciente.objects.filter(paciente=paciente).select_related("usuario")
-        llamados = LlamadoPaciente.objects.filter(paciente=paciente).select_related("usuario")
-        inasistencias = InasistenciaPaciente.objects.filter(paciente=paciente).select_related("usuario")
-        registros_agenda = RegistroAgendaPaciente.objects.filter(paciente=paciente).select_related("usuario")
-        acciones = []
-        estado_labels = dict(Paciente.Estado.choices)
-
-        for mov in movimientos:
-            if mov.estado_anterior == mov.estado_nuevo and mov.notas in AGENDA_MOVIMIENTO_NOTAS:
-                continue
-            anterior = mov.estado_anterior
-            nuevo = mov.estado_nuevo
-            descripcion = (
-                (
-                    f"{estado_labels.get(anterior, 'Sin estado previo')} -> "
-                    f"{estado_labels.get(nuevo, nuevo)}"
-                )
-                if anterior != nuevo
-                else estado_labels.get(nuevo, nuevo)
-            )
-            acciones.append(
-                {
-                    "tipo": "CAMBIO_ESTADO",
-                    "fecha": mov.fecha,
-                    "usuario_nombre": mov.usuario.nombre if mov.usuario else None,
-                    "titulo": "Cambio de estado",
-                    "descripcion": descripcion,
-                    "observacion": mov.notas,
-                    "estado_anterior": anterior,
-                    "estado_nuevo": nuevo,
-                }
-            )
-
-        for llamado in llamados:
-            titulo = (
-                "Contacto confirmado"
-                if llamado.resultado == LlamadoPaciente.Resultado.CONTESTA_CONFIRMADO
-                else "Contacto sin respuesta"
-            )
-            acciones.append(
-                {
-                    "tipo": "CONTACTO",
-                    "fecha": llamado.fecha,
-                    "usuario_nombre": llamado.usuario.nombre if llamado.usuario else None,
-                    "titulo": titulo,
-                    "descripcion": f"Resultado: {llamado.get_resultado_display()}",
-                    "observacion": llamado.notas,
-                    "estado_anterior": None,
-                    "estado_nuevo": None,
-                }
-            )
-
-        agenda_tipos = {
-            RegistroAgendaPaciente.Resultado.ASISTIO: (
-                "AGENDA_ASISTIO",
-                "Asistió a atención",
-                "Paciente asistió a la atención programada.",
-            ),
-            RegistroAgendaPaciente.Resultado.NO_ASISTIO: (
-                "AGENDA_NO_ASISTIO",
-                "No asistió a atención",
-                "Paciente no asistió a la atención programada.",
-            ),
-            RegistroAgendaPaciente.Resultado.REAGENDADO: (
-                "AGENDA_REAGENDADO",
-                "Atención reagendada",
-                "Se actualizó la fecha de atención.",
-            ),
-            RegistroAgendaPaciente.Resultado.CANCELADO: (
-                "AGENDA_CANCELADO",
-                "Cita eliminada",
-                "Se eliminó la próxima atención programada.",
-            ),
-        }
-        for registro in registros_agenda:
-            tipo, titulo, descripcion = agenda_tipos[registro.resultado]
-            acciones.append(
-                {
-                    "tipo": tipo,
-                    "fecha": registro.creado_en,
-                    "usuario_nombre": registro.usuario.nombre if registro.usuario else None,
-                    "titulo": titulo,
-                    "descripcion": descripcion,
-                    "observacion": registro.observacion,
-                    "estado_anterior": None,
-                    "estado_nuevo": None,
-                    "fecha_programada": registro.fecha_programada,
-                    "nueva_fecha": registro.nueva_fecha,
-                }
-            )
-
-        fechas_inasistencia_agenda = {
-            registro.fecha_programada.date()
-            for registro in registros_agenda
-            if registro.resultado == RegistroAgendaPaciente.Resultado.NO_ASISTIO
-        }
-        for inasistencia in inasistencias:
-            if inasistencia.fecha in fechas_inasistencia_agenda:
-                continue
-            fecha = timezone.make_aware(
-                datetime.combine(inasistencia.fecha, datetime.min.time())
-            )
-            acciones.append(
-                {
-                    "tipo": "INASISTENCIA",
-                    "fecha": fecha,
-                    "usuario_nombre": inasistencia.usuario.nombre if inasistencia.usuario else None,
-                    "titulo": "Inasistencia",
-                    "descripcion": "Justificada" if inasistencia.justificada else "No justificada",
-                    "observacion": inasistencia.motivo,
-                    "estado_anterior": None,
-                    "estado_nuevo": None,
-                }
-            )
-
-        participaciones = ParticipanteActividad.objects.filter(
-            paciente=paciente
-        ).select_related("actividad", "actividad__responsable")
-        for participacion in participaciones:
-            actividad = participacion.actividad
-            detalle = [f"Asistencia: {participacion.get_asistencia_display()}"]
-            if actividad.estado == ActividadGrupal.Estado.CANCELADA:
-                detalle = ["Actividad cancelada"]
-            if actividad.lugar:
-                detalle.append(actividad.lugar)
-            acciones.append(
-                {
-                    "tipo": "ACTIVIDAD_GRUPAL",
-                    "fecha": actividad.fecha_hora,
-                    "usuario_nombre": actividad.responsable.nombre if actividad.responsable else None,
-                    "actividad_id": actividad.id,
-                    "titulo": actividad.nombre,
-                    "descripcion": " · ".join(detalle),
-                    "observacion": actividad.descripcion,
-                    "estado_anterior": None,
-                    "estado_nuevo": None,
-                }
-            )
-
-        acciones.sort(key=lambda item: item["fecha"], reverse=True)
         return Response(
             {
-                "paciente": PacienteSerializer(
-                    paciente, context=self.get_serializer_context()
-                ).data,
-                "acciones": acciones,
+                "paciente": PacienteSerializer(paciente, context=self.get_serializer_context()).data,
+                "acciones": construir_historia(paciente),
             }
         )
 
