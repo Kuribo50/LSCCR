@@ -30,6 +30,7 @@ import AsignarContactoModal from "@/components/AsignarContactoModal";
 import { TONO_CATEGORIA } from "@/components/AgendaGrid";
 import MultiSelectFiltro from "@/components/MultiSelectFiltro";
 import MenuAcciones from "@/components/MenuAcciones";
+import ProblemasPorTomar from "@/components/ProblemasPorTomar";
 import { formatearRut } from "@/lib/rut";
 import { sectorColorClasses } from "@/lib/sectores";
 import SectorBadge from "@/components/SectorBadge";
@@ -1265,6 +1266,8 @@ export default function ListaEsperaPage() {
           onRiesgoAlto={() => columnaRiesgo?.setFilterValue(filtroRiesgoAlto ? undefined : ["Alto"])}
         />
       )}
+
+      {!error && hasHydrated && !loading && user && <ProblemasPorTomar usuario={user} />}
 
       {error && (
         <EmptyState variant="error" compact message={error} />
