@@ -348,3 +348,16 @@ def separar_lineas_diagnostico(diagnostico: str, categoria_paciente: str) -> tup
                 principal = linea
                 break
     return principal, [linea for linea in lineas if linea != principal]
+
+
+MENSAJE_EGRESO_CON_PROBLEMAS = "El paciente tiene problemas abiertos: ciérralos o descártalos antes de egresarlo."
+
+
+def mensaje_egreso_bloqueado(paciente: Paciente, estado_nuevo: str) -> str | None:
+    """Mensaje si pasar al paciente a `estado_nuevo` lo egresaría con problemas abiertos; si no, None.
+
+    Un solo lugar para cambiar_estado y para los llamados que egresan al paciente.
+    """
+    if estado_nuevo in ESTADOS_FINALES and problemas_abiertos(paciente).exists():
+        return MENSAJE_EGRESO_CON_PROBLEMAS
+    return None

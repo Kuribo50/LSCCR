@@ -48,7 +48,7 @@ class ProblemasRecurrentesTests(APITestCase):
         shutil.rmtree(self.media_root, ignore_errors=True)
         super().tearDown()
 
-    def existente(self, *, diagnostico="Lumbago", categoria=Paciente.Categoria.LUMBAGOS, edad=50):
+    def existente(self, *, diagnostico="Lumbago", categoria=Paciente.Categoria.LUMBAGOS, edad=50, **extra):
         return Paciente.objects.create(
             id_ccr="EXISTENTE-1",
             fecha_derivacion=date(2025, 7, 2),
@@ -60,6 +60,7 @@ class ProblemasRecurrentesTests(APITestCase):
             profesional="KINESIOLOGO",
             prioridad=Paciente.Prioridad.ALTA,
             categoria=categoria,
+            **extra,
         )
 
     def importar(self, filas):
@@ -124,6 +125,32 @@ class ProblemasRecurrentesTests(APITestCase):
         self.existente(diagnostico="Lumbago\nZZZ raro")
         self.importar([fila("qqq distinto")])
         self.assertEqual(ProblemaPaciente.objects.get().categoria, Paciente.Categoria.BORRADOR)
+
+    def test_paciente_egresado_con_problema_nuevo_sigue_el_flujo_de_volver_a_lista(self):
+        paciente = self.existente(estado=Paciente.Estado.ALTA_MEDICA)
+
+        self.importar([fila("Hombro doloroso")])
+
+        self.assertEqual(ProblemaPaciente.objects.count(), 0)
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.diagnostico, "Lumbago\nHombro doloroso")
+
+    def test_problema_cerrado_no_impide_detectar_otra_derivacion_igual(self):
+        paciente = self.existente()
+        ProblemaPaciente.objects.create(
+            paciente=paciente,
+            diagnostico="Hombro doloroso",
+            categoria=Paciente.Categoria.HOMBROS,
+            fecha_derivacion=date(2025, 5, 1),
+            estado=ProblemaPaciente.Estado.CERRADO,
+        )
+
+        self.importar([fila("Hombro doloroso")])
+
+        self.assertEqual(
+            list(paciente.problemas.order_by("id").values_list("estado", flat=True)),
+            ["CERRADO", "POR_CONFIRMAR"],
+        )
 
     def test_importacion_origen_queda_guardada(self):
         self.existente()

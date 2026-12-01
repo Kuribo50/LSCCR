@@ -852,7 +852,8 @@ def _problemas_conocidos(paciente: Paciente) -> dict:
     if paciente.categoria not in {Paciente.Categoria.MAS65, Paciente.Categoria.BORRADOR}:
         categorias.add(paciente.categoria)
     textos = [_texto_comparable(paciente.diagnostico)]
-    for problema in paciente.problemas.all():
+    # Los cerrados o descartados ya no cuentan: una nueva derivación del mismo problema se detecta.
+    for problema in paciente.problemas.exclude(estado=ProblemaPaciente.Estado.CERRADO):
         textos.append(_texto_comparable(problema.diagnostico))
         if problema.categoria != Paciente.Categoria.BORRADOR:
             categorias.add(problema.categoria)
@@ -871,6 +872,8 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importacio
     movimientos: list[MovimientoPaciente] = []
     problemas_creados: list[ProblemaPaciente] = []
     conocidos: dict[int, dict] = {}
+    egresados: dict[int, Paciente] = {}
+    diagnostico_original: dict[int, str] = {}
 
     for registro in registros:
         if not registro.get("es_duplicado") or not registro.get("rut"):
@@ -880,6 +883,28 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importacio
             continue
         paciente = _paciente_vinculado_por_registro(registro)
         if not paciente:
+            continue
+        if paciente.estado in ESTADOS_FINALES:
+            # Un egresado vuelve a la lista con "Volver a lista" (revisión de carga), que supone
+            # el diagnóstico completo en la ficha: aquí el texto nuevo se suma como antes.
+            paciente = egresados.setdefault(paciente.id, paciente)
+            if _texto_comparable(diagnostico) not in _texto_comparable(paciente.diagnostico):
+                diagnostico_original.setdefault(paciente.id, paciente.diagnostico or "")
+                paciente.diagnostico = (
+                    f"{paciente.diagnostico}\n{diagnostico}" if (paciente.diagnostico or "").strip() else diagnostico
+                )
+                movimientos.append(
+                    MovimientoPaciente(
+                        paciente=paciente,
+                        usuario=usuario,
+                        estado_anterior=paciente.estado,
+                        estado_nuevo=paciente.estado,
+                        notas=(
+                            "Diagnóstico agregado desde importación recurrente: "
+                            f"{diagnostico}. Hoja {registro.get('hoja') or '-'}, fila {registro.get('fila') or '-'}."
+                        ),
+                    )
+                )
             continue
         info = conocidos.setdefault(paciente.id, _problemas_conocidos(paciente))
         texto = _texto_comparable(diagnostico)
@@ -914,10 +939,17 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importacio
             )
         )
 
+    if egresados and diagnostico_original:
+        Paciente.objects.bulk_update(
+            [egresados[pid] for pid in diagnostico_original], ["diagnostico"], batch_size=200
+        )
     creados = MovimientoPaciente.objects.bulk_create(movimientos, batch_size=200) if movimientos else []
     return {
         "problemas": [p.pk for p in problemas_creados],
-        "diagnosticos": [],
+        "diagnosticos": [
+            {"id": pid, "previo": previo, "nuevo": egresados[pid].diagnostico}
+            for pid, previo in diagnostico_original.items()
+        ],
         "movimientos": [m.pk for m in creados if m.pk],
     }
 

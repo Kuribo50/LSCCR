@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.pacientes.models import MovimientoPaciente, Paciente, ProblemaPaciente
-from apps.pacientes.services import categorias_clinicas, separar_lineas_diagnostico
+from apps.pacientes.services import ESTADOS_FINALES, categorias_clinicas, separar_lineas_diagnostico
 
 MARCA_ALERTA = "varias categor"
 
@@ -35,7 +35,7 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         ruta = self._validar_respaldo(opts) if opts["aplicar"] else None
         candidatos = []
-        for paciente in Paciente.objects.exclude(diagnostico="").order_by("id"):
+        for paciente in Paciente.objects.exclude(diagnostico="").exclude(estado__in=ESTADOS_FINALES).order_by("id"):
             if not opts["todos"] and MARCA_ALERTA not in (paciente.alerta or "").lower():
                 continue
             principal, otras = separar_lineas_diagnostico(paciente.diagnostico, paciente.categoria)
@@ -67,10 +67,12 @@ class Command(BaseCommand):
         raiz_repo = Path(settings.BASE_DIR).resolve().parent
         if raiz_repo in ruta.parents:
             raise CommandError("El respaldo trae RUT y nombres: guárdalo fuera del repositorio.")
+        if ruta.exists():
+            raise CommandError("El respaldo ya existe: elige otra ruta para no perder el anterior.")
         return ruta
 
     def _escribir_respaldo(self, ruta: Path, candidatos) -> None:
-        with open(ruta, "w", encoding="utf-8", newline="") as archivo:
+        with open(ruta, "x", encoding="utf-8", newline="") as archivo:
             escritor = csv.writer(archivo)
             escritor.writerow(["rut", "id", "diagnostico_previo", "alerta_previa"])
             for paciente, _principal, _otras in candidatos:

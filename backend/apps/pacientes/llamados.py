@@ -28,6 +28,7 @@ from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework.exceptions import ValidationError
 
 from .models import LlamadoPaciente, MovimientoPaciente, Paciente
+from .services import mensaje_egreso_bloqueado
 
 R = LlamadoPaciente.Resultado
 E = Paciente.Estado
@@ -172,6 +173,11 @@ def registrar_llamado(paciente: Paciente, usuario, datos: dict) -> LlamadoPacien
             nuevo_estado = E.EGRESO_VOLUNTARIO
         elif resultado == R.YA_RESUELTO:
             nuevo_estado = E.EGRESO_ADMINISTRATIVO
+
+        if nuevo_estado != estado:
+            mensaje_egreso = mensaje_egreso_bloqueado(paciente, nuevo_estado)
+            if mensaje_egreso:
+                raise ValidationError({"detail": mensaje_egreso})
 
         if nuevo_estado in {E.EGRESO_VOLUNTARIO, E.EGRESO_ADMINISTRATIVO} and paciente.fecha_egreso is None:
             paciente.fecha_egreso = timezone.localdate()

@@ -394,5 +394,60 @@ class ComandoSepararProblemasTests(TestCase):
     def test_segunda_ejecucion_no_duplica(self):
         self.correr("--aplicar", "--respaldo", self.respaldo)
         cantidad = ProblemaPaciente.objects.count()
-        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.correr("--aplicar", "--respaldo", str(Path(self.carpeta) / "respaldo2.csv"))
         self.assertEqual(ProblemaPaciente.objects.count(), cantidad)
+
+    def test_respaldo_existente_no_se_sobrescribe(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        contenido = Path(self.respaldo).read_text(encoding="utf-8")
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar", "--todos", "--respaldo", self.respaldo)
+        self.assertEqual(Path(self.respaldo).read_text(encoding="utf-8"), contenido)
+        self.sin_alerta.refresh_from_db()
+        self.assertEqual(self.sin_alerta.diagnostico, "LUMBAGO\nCOXARTROSIS")
+
+    def test_no_toca_pacientes_egresados(self):
+        egresado = crear_paciente(
+            rut="444444444",
+            nombre="EGRESADO",
+            diagnostico="LUMBAGO\nCOXARTROSIS",
+            estado=Paciente.Estado.ALTA_MEDICA,
+            alerta=self.ALERTA,
+        )
+        salida = self.correr("--aplicar", "--todos", "--respaldo", self.respaldo)
+        egresado.refresh_from_db()
+        self.assertEqual(egresado.diagnostico, "LUMBAGO\nCOXARTROSIS")
+        self.assertEqual(egresado.problemas.count(), 0)
+        self.assertNotIn("444444444", salida)
+
+
+class EgresoPorLlamadoTests(APITestCase):
+    """El bloqueo de egreso también vale cuando un llamado deja al paciente egresado."""
+
+    def setUp(self):
+        self.kine = crear_kine()
+        self.client.force_authenticate(self.kine)
+
+    def llamar(self, paciente, **datos):
+        return self.client.post(f"/api/pacientes/{paciente.id}/registrar-llamado/", datos, format="json")
+
+    def test_llamado_que_egresa_con_problema_abierto_da_400(self):
+        paciente = crear_paciente(estado=Paciente.Estado.PENDIENTE, kine_asignado=self.kine)
+        crear_problema(paciente, estado="POR_TOMAR")
+
+        r = self.llamar(paciente, resultado="RECHAZA_ATENCION", notas="Se atiende en otro centro")
+
+        self.assertEqual(r.status_code, 400)
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.estado, Paciente.Estado.PENDIENTE)
+        self.assertEqual(paciente.llamados.count(), 0)
+
+    def test_llamado_que_egresa_sin_problemas_abiertos_funciona(self):
+        paciente = crear_paciente(estado=Paciente.Estado.PENDIENTE, kine_asignado=self.kine)
+        crear_problema(paciente, estado="CERRADO")
+
+        r = self.llamar(paciente, resultado="RECHAZA_ATENCION", notas="Se atiende en otro centro")
+
+        self.assertEqual(r.status_code, 201 if r.status_code == 201 else 200)
+        paciente.refresh_from_db()
+        self.assertEqual(paciente.estado, Paciente.Estado.EGRESO_VOLUNTARIO)
