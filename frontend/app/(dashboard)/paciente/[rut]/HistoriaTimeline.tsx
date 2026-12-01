@@ -7,7 +7,7 @@ import { api } from '@/lib/api'
 import { getErrorMessage } from '@/lib/errors'
 import { useToast } from '@/lib/toast-context'
 import { MOTIVOS_FRECUENTES } from '@/lib/inasistencias'
-import { botonPeligro, botonPrimario, botonSecundario } from '@/lib/botones'
+import { botonPrimario, botonSecundario } from '@/lib/botones'
 import {
   agruparPorMes, FILTROS_HISTORIA, filtrarHistoria, puedeJustificar, puedeLlamarDeNuevo,
   type EventoHistoria, type FiltroHistoria,
@@ -80,8 +80,8 @@ export default function HistoriaTimeline({
   const clave = (e: EventoHistoria) => `${e.tipo}-${e.id}`
 
   return (
-    <section aria-label="Historia del paciente" className="min-w-0">
-      <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-2.5 dark:border-ink-black-600 dark:bg-ink-black-900/40">
+    <section aria-label="Historia del paciente" className="flex min-h-0 min-w-0 flex-col">
+      <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-2.5 dark:border-ink-black-600 dark:bg-ink-black-900/40">
         <div
           role="group"
           aria-label="Filtrar historia"
@@ -111,45 +111,76 @@ export default function HistoriaTimeline({
       </div>
       {encima}
 
-      <div className="px-5 pb-4">
-      {grupos.length === 0 ? (
-        <p className="py-12 text-center text-sm font-bold text-slate-500 dark:text-ink-black-300">
-          {eventos.length === 0 ? 'Aún no hay movimientos.' : 'No hay movimientos de este tipo.'}
-        </p>
-      ) : (
-        grupos.map((grupo) => (
-          <div key={grupo.clave} className="mt-4">
-            <h3 className="text-xs font-bold capitalize text-slate-500 dark:text-ink-black-300">
-              {grupo.etiqueta}
-            </h3>
-            <ul className="mt-1 divide-y divide-slate-100 dark:divide-ink-black-700">
-              {grupo.eventos.map((e) => {
-                const derivacion = derivaciones.find((d) => d.id === e.paciente_id)
-                const k = clave(e)
-                return (
-                  <li key={k} className="flex gap-3 py-3">
-                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${colorPunto(e.tipo)}`} aria-hidden="true" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline gap-x-2">
-                        <p className="text-[13px] font-bold text-slate-900 dark:text-white">{e.titulo}</p>
-                        {e.tipo === 'NOTA' && e.fijada && (
-                          <span className="text-[11px] font-bold text-amber-700 dark:text-amber-200">Fijada</span>
+      <div className="custom-scrollbar min-h-0 flex-1 px-5 pb-6 pt-2 lg:overflow-y-auto">
+        {grupos.length === 0 ? (
+          <p className="py-14 text-center text-sm font-bold text-slate-500 dark:text-ink-black-300">
+            {eventos.length === 0 ? 'Aún no hay movimientos.' : 'No hay movimientos de este tipo.'}
+          </p>
+        ) : (
+          grupos.map((grupo) => (
+            <div key={grupo.clave} className="mt-5 first:mt-3">
+              <h3 className="pl-6 text-xs font-extrabold capitalize text-slate-900 dark:text-white">{grupo.etiqueta}</h3>
+              {/* Hilo continuo: los puntos de cada hecho se apoyan en él. */}
+              <ul className="relative mt-2 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-slate-300 dark:before:bg-ink-black-500">
+                {grupo.eventos.map((e) => {
+                  const derivacion = derivaciones.find((d) => d.id === e.paciente_id)
+                  const k = clave(e)
+                  const esNota = e.tipo === 'NOTA'
+                  return (
+                    <li key={k} className="group relative py-2.5 pl-6">
+                      <span
+                        className={`absolute left-0 top-[15px] h-[11px] w-[11px] rounded-full ring-4 ring-white dark:ring-[var(--bg-card)] ${colorPunto(e.tipo)}`}
+                        aria-hidden="true"
+                      />
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-[13px] font-bold text-slate-900 dark:text-white">
+                            {e.titulo}
+                            {esNota && e.fijada && (
+                              <span className="ml-2 align-middle text-[11px] font-bold text-amber-700 dark:text-amber-200">Fijada</span>
+                            )}
+                          </p>
+                          <p className="text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
+                            {fmtFechaHora(e.fecha)}
+                            {e.usuario_nombre ? ` · ${e.usuario_nombre}` : ''}
+                            {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
+                          </p>
+                        </div>
+                        {puedeActuar && esNota && e.puede_editar && (
+                          <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                            <BotonIcono
+                              etiqueta={e.fijada ? 'Desfijar nota' : 'Fijar nota'}
+                              disabled={guardando}
+                              onClick={() =>
+                                void ejecutar(
+                                  () => api.patch(`/observaciones-paciente/${e.id}/`, { fijada: !e.fijada }),
+                                  e.fijada ? 'Nota desfijada.' : 'Nota fijada.',
+                                )
+                              }
+                            >
+                              {e.fijada ? <BsPinFill size={12} aria-hidden="true" /> : <BsPin size={12} aria-hidden="true" />}
+                            </BotonIcono>
+                            <BotonIcono etiqueta="Editar nota" disabled={guardando} onClick={() => setEditandoNota(e.id)}>
+                              <FiEdit2 size={13} aria-hidden="true" />
+                            </BotonIcono>
+                            <BotonIcono etiqueta="Borrar nota" peligro disabled={guardando} onClick={() => setBorrando(e)}>
+                              <FiTrash2 size={13} aria-hidden="true" />
+                            </BotonIcono>
+                          </span>
                         )}
-                        <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
-                          {fmtFechaHora(e.fecha)}
-                          {e.usuario_nombre ? ` · ${e.usuario_nombre}` : ''}
-                          {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
-                        </span>
                       </div>
-                      {e.descripcion && <p className="text-xs font-medium text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>}
+
+                      {e.descripcion && (
+                        <p className="mt-1 text-xs font-medium text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>
+                      )}
                       {e.fecha_programada && e.tipo.startsWith('AGENDA_') && (
-                        <p className="text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
+                        <p className="mt-0.5 text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
                           Cita del {fmtFechaHora(e.fecha_programada)}
                           {e.nueva_fecha ? ` → ${fmtFechaHora(e.nueva_fecha)}` : ''}
                         </p>
                       )}
 
-                      {editandoNota === e.id && e.tipo === 'NOTA' ? (
+                      {editandoNota === e.id && esNota ? (
                         <EditorTexto
                           inicial={e.observacion}
                           etiqueta="Texto de la nota"
@@ -165,7 +196,9 @@ export default function HistoriaTimeline({
                         />
                       ) : (
                         e.observacion && (
-                          <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px] text-slate-700 dark:text-ink-black-100">{e.observacion}</p>
+                          <p className="mt-1 max-w-[70ch] whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-700 dark:text-ink-black-100">
+                            {e.observacion}
+                          </p>
                         )
                       )}
 
@@ -195,45 +228,22 @@ export default function HistoriaTimeline({
                               Justificar
                             </button>
                           )}
-                          {derivacion && derivacion.kine_asignado !== null && puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
-                            <button type="button" className={botonSecundario} onClick={() => onLlamarDeNuevo(derivacion)}>
-                              <FiPhone size={12} aria-hidden="true" /> Llamar de nuevo
-                            </button>
-                          )}
-                          {e.tipo === 'NOTA' && e.puede_editar && (
-                            <>
-                              <button
-                                type="button"
-                                className={botonSecundario}
-                                disabled={guardando}
-                                onClick={() =>
-                                  void ejecutar(
-                                    () => api.patch(`/observaciones-paciente/${e.id}/`, { fijada: !e.fijada }),
-                                    e.fijada ? 'Nota desfijada.' : 'Nota fijada.',
-                                  )
-                                }
-                              >
-                                {e.fijada ? <BsPinFill size={11} aria-hidden="true" /> : <BsPin size={11} aria-hidden="true" />}
-                                {e.fijada ? 'Desfijar' : 'Fijar'}
+                          {derivacion &&
+                            derivacion.kine_asignado !== null &&
+                            puedeLlamarDeNuevo(e, ultimoContacto.get(e.paciente_id) === e.id, derivacion.estado) && (
+                              <button type="button" className={botonSecundario} onClick={() => onLlamarDeNuevo(derivacion)}>
+                                <FiPhone size={12} aria-hidden="true" /> Llamar de nuevo
                               </button>
-                              <button type="button" className={botonSecundario} disabled={guardando} onClick={() => setEditandoNota(e.id)}>
-                                <FiEdit2 size={12} aria-hidden="true" /> Editar
-                              </button>
-                              <button type="button" className={botonPeligro} disabled={guardando} onClick={() => setBorrando(e)}>
-                                <FiTrash2 size={12} aria-hidden="true" /> Borrar
-                              </button>
-                            </>
-                          )}
+                            )}
                         </div>
                       )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
-        ))
-      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          ))
+        )}
       </div>
 
       <ConfirmDialog
@@ -317,5 +327,27 @@ function EditorTexto({
         <button type="button" className={botonSecundario} onClick={onCancelar}>Cancelar</button>
       </div>
     </div>
+  )
+}
+
+/** Acción sin texto sobre una nota: aparece al pasar el mouse o al enfocar la fila. */
+function BotonIcono({
+  etiqueta, onClick, disabled, peligro, children,
+}: { etiqueta: string; onClick: () => void; disabled?: boolean; peligro?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={etiqueta}
+      title={etiqueta}
+      disabled={disabled}
+      onClick={onClick}
+      className={`inline-flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/40 disabled:opacity-50 dark:text-ink-black-300 ${
+        peligro
+          ? 'hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/10 dark:hover:text-red-300'
+          : 'hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-ink-black-700 dark:hover:text-white'
+      }`}
+    >
+      {children}
+    </button>
   )
 }

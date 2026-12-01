@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import type { GrupoPacientes, ObservacionPaciente, Paciente, PerfilPaciente } from '@/lib/types'
 import { CATEGORIA_LABELS } from '@/lib/types'
+import SectorBadge from '@/components/SectorBadge'
 
 function fmtFecha(valor?: string | null) {
   if (!valor) return null
@@ -14,19 +15,23 @@ function Seccion({ titulo, children }: { titulo: string; children: React.ReactNo
   return (
     <section>
       <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">{titulo}</h2>
-      <div className="mt-1.5 space-y-1 text-[13px] text-slate-600 dark:text-ink-black-200">{children}</div>
+      <div className="mt-2">{children}</div>
     </section>
   )
 }
 
-/** Línea etiqueta/valor; si no hay dato, no se muestra. */
-function Dato({ etiqueta, valor }: { etiqueta: string; valor?: string | null }) {
-  if (!valor) return null
+/** Pares etiqueta/valor: la etiqueta tenue a la izquierda, el valor con el peso normal del texto. */
+function Datos({ children }: { children: React.ReactNode }) {
+  return <dl className="grid grid-cols-[112px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-2 text-[13px]">{children}</dl>
+}
+
+function Dato({ etiqueta, valor, children }: { etiqueta: string; valor?: string | null; children?: React.ReactNode }) {
+  if (!valor && !children) return null
   return (
-    <p>
-      <span className="text-slate-500 dark:text-ink-black-300">{etiqueta}: </span>
-      <span className="font-bold text-slate-900 dark:text-white">{valor}</span>
-    </p>
+    <>
+      <dt className="text-xs font-medium text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
+      <dd className="min-w-0 break-words font-semibold text-slate-800 dark:text-ink-black-50">{children ?? valor}</dd>
+    </>
   )
 }
 
@@ -39,23 +44,31 @@ export default function ColumnaLateral({
   grupos: GrupoPacientes[]
 }) {
   return (
-    <aside className="space-y-5 border-t border-slate-200 px-5 py-4 dark:border-ink-black-600 lg:border-l lg:border-t-0" aria-label="Datos del paciente">
+    <aside className="custom-scrollbar space-y-6 border-t border-slate-200 px-5 py-4 dark:border-ink-black-600 lg:overflow-y-auto lg:border-l lg:border-t-0" aria-label="Datos del paciente">
       <Seccion titulo="Contacto y sector">
-        <Dato etiqueta="Teléfono" valor={actual.telefono} />
-        <Dato etiqueta="Recados" valor={actual.telefono_recados} />
-        <Dato etiqueta="Email" valor={actual.email} />
-        <Dato etiqueta="Sector CESFAM" valor={perfil.sector_cesfam} />
-        <Dato etiqueta="Sector territorial" valor={perfil.sector_oficial} />
-        <Dato etiqueta="Percápita desde" valor={perfil.percapita_desde ? fmtFecha(perfil.percapita_desde) : null} />
-        {perfil.mayor_60 && <p className="font-semibold text-emerald-700 dark:text-emerald-200">Mayor de 60 años</p>}
+        <Datos>
+          <Dato etiqueta="Teléfono" valor={actual.telefono} />
+          <Dato etiqueta="Recados" valor={actual.telefono_recados} />
+          <Dato etiqueta="Email" valor={actual.email} />
+          {perfil.sector_cesfam && (
+            <Dato etiqueta="Sector CESFAM">
+              <SectorBadge sector={perfil.sector_cesfam} />
+            </Dato>
+          )}
+          <Dato etiqueta="Sector territorial" valor={perfil.sector_oficial} />
+          <Dato etiqueta="Percápita desde" valor={perfil.percapita_desde ? fmtFecha(perfil.percapita_desde) : null} />
+          {perfil.mayor_60 && <Dato etiqueta="Mayor de 60" valor="Sí" />}
+        </Datos>
       </Seccion>
 
       <Seccion titulo="Derivación actual">
-        <Dato etiqueta="Código" valor={actual.id_ccr} />
-        <Dato etiqueta="Diagnóstico médico" valor={actual.diagnostico} />
-        <Dato etiqueta="Diagnóstico técnico" valor={CATEGORIA_LABELS[actual.categoria]} />
-        <Dato etiqueta="Deriva" valor={actual.profesional} />
-        <Dato etiqueta="Fecha" valor={fmtFecha(actual.fecha_derivacion)} />
+        <Datos>
+          <Dato etiqueta="Código" valor={actual.id_ccr} />
+          <Dato etiqueta="Dx médico" valor={actual.diagnostico} />
+          <Dato etiqueta="Dx técnico" valor={CATEGORIA_LABELS[actual.categoria]} />
+          <Dato etiqueta="Deriva" valor={actual.profesional} />
+          <Dato etiqueta="Fecha" valor={fmtFecha(actual.fecha_derivacion)} />
+        </Datos>
       </Seccion>
 
       <Seccion titulo="Notas fijadas">

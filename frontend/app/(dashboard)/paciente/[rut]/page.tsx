@@ -125,14 +125,9 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
   const puedeActuar = user.rol === 'ADMIN' || user.rol === 'KINE'
   const puedeLlamar = ['PENDIENTE', 'RESCATE'].includes(actual.estado) && actual.kine_asignado !== null
   const kineNombre = actual.responsable_nombre || actual.kine_asignado_nombre
-  const partesResumen = [
-    `${resumen.diasEnLista} días en lista`,
-    `${resumen.faltasSinJustificar} ${resumen.faltasSinJustificar === 1 ? 'falta sin justificar' : 'faltas sin justificar'}`,
-    resumen.proximaCita ? `Próxima cita ${fmtFecha(resumen.proximaCita)}` : 'Sin cita agendada',
-  ]
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px]">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px] lg:h-[max(560px,calc(100dvh-64px-2rem))]">
       <button
         type="button"
         onClick={() => router.back()}
@@ -141,10 +136,10 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
         <FiArrowLeft size={13} aria-hidden="true" /> Volver
       </button>
 
-      <div className="ccr-panel overflow-hidden rounded-2xl">
-        <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+      <div className="ccr-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-5 py-4">
           <div className="min-w-0">
-            <h1 className="truncate text-lg font-extrabold text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
+            <h1 className="text-xl font-extrabold sm:truncate text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-bold tabular-nums text-slate-600 dark:text-ink-black-200">
               {formatearRut(perfil.rut)}
               <BotonCopiar texto={formatearRut(perfil.rut)} etiqueta="Copiar RUT" />
@@ -158,7 +153,6 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
               <BadgePrioridad prioridad={actual.prioridad} />
               <BadgeRiesgo nivel={actual.riesgo_nivel} factores={actual.riesgo_factores ?? []} />
             </div>
-            <p className="mt-2 text-xs font-medium text-slate-500 dark:text-ink-black-300">{partesResumen.join(' · ')}</p>
           </div>
 
           {puedeActuar && (
@@ -183,7 +177,17 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
           )}
         </header>
 
-        <div className="grid grid-cols-1 border-t border-slate-200 dark:border-ink-black-600 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <dl className="grid shrink-0 grid-cols-2 gap-3 border-t border-slate-200 px-5 py-3 dark:border-ink-black-600 sm:flex sm:items-stretch sm:gap-0">
+          <Cifra etiqueta="Días en lista" valor={String(resumen.diasEnLista)} />
+          <Cifra
+            etiqueta={resumen.faltasSinJustificar === 1 ? 'Falta sin justificar' : 'Faltas sin justificar'}
+            valor={String(resumen.faltasSinJustificar)}
+            alerta={resumen.faltasSinJustificar > 0}
+          />
+          <Cifra etiqueta="Próxima cita" valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : 'Sin agendar'} />
+        </dl>
+
+        <div className="grid min-h-0 flex-1 grid-cols-1 border-t border-slate-200 dark:border-ink-black-600 lg:grid-cols-[minmax(0,1fr)_340px]">
           <HistoriaTimeline
             eventos={perfil.historia}
             derivaciones={perfil.derivaciones}
@@ -327,6 +331,16 @@ function NuevaNota({
         </button>
         <button type="button" className={botonSecundario} onClick={onCerrar}>Cancelar</button>
       </div>
+    </div>
+  )
+}
+
+/** Una cifra de la franja bajo la cabecera: número destacado y etiqueta tenue, separadas por una línea fina. */
+function Cifra({ etiqueta, valor, alerta }: { etiqueta: string; valor: string; alerta?: boolean }) {
+  return (
+    <div className="sm:pr-8 sm:[&:not(:first-child)]:border-l sm:[&:not(:first-child)]:border-slate-200 sm:[&:not(:first-child)]:pl-8 dark:sm:[&:not(:first-child)]:border-ink-black-600">
+      <dd className={`text-base font-extrabold tabular-nums ${alerta ? 'text-red-600 dark:text-red-300' : 'text-slate-950 dark:text-white'}`}>{valor}</dd>
+      <dt className="text-xs font-medium text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
     </div>
   )
 }
