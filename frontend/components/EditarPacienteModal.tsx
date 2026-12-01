@@ -11,6 +11,7 @@ import { unwrapResults, useAPI } from "@/lib/swr";
 import { useToast } from "@/lib/toast-context";
 import type { Categoria, Paciente, Prioridad, Usuario } from "@/lib/types";
 import { CATEGORIA_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
+import { ordenarCategorias } from "@/lib/categorias";
 import { formatearRut } from "@/lib/rut";
 import BadgeEstado from "./BadgeEstado";
 import BotonCopiar from "./BotonCopiar";
@@ -370,11 +371,14 @@ export default function EditarPacienteModal({
     <SelectFiltro
       label="Categoría"
       value={form.categoria}
-      opciones={Object.entries(CATEGORIA_LABELS).map(([value, label]) => ({
-        value,
-        label,
-        dot: TONO_CATEGORIA[value as Categoria]?.dot,
-      }))}
+      opciones={ordenarCategorias(Object.keys(CATEGORIA_LABELS) as Categoria[])
+        // "Mayor 65" ya no es una categoría: solo se muestra si el paciente aún la tiene guardada.
+        .filter((value) => value !== "MAS65" || form.categoria === "MAS65")
+        .map((value) => ({
+          value,
+          label: CATEGORIA_LABELS[value],
+          dot: TONO_CATEGORIA[value]?.dot,
+        }))}
       onChange={(v) => set("categoria", v)}
     />
   );

@@ -25,6 +25,7 @@ export const TONO_CATEGORIA: Record<Categoria, Tono> = {
   OA_MENOS65: { bg: "bg-[#FBF1DC] dark:bg-[#382C14]", border: "border-[#EED4A0] dark:border-[#665124]", dot: "bg-[#C9922E]" },
   MAS65: { bg: "bg-[#FBE7EC] dark:bg-[#3A1D25]", border: "border-[#EFB9C6] dark:border-[#6A3443]", dot: "bg-[#CF5B78]" },
   OTROS_NEUROS: { bg: "bg-[#DFF3F1] dark:bg-[#13332F]", border: "border-[#A8D9D3] dark:border-[#245C55]", dot: "bg-[#2E9C8F]" },
+  NEURO_PRIORITARIOS: { bg: "bg-[#FCE8E8] dark:bg-[#3B1F1F]", border: "border-[#F0B8B8] dark:border-[#6B3434]", dot: "bg-[#D45252]" },
   AATT: { bg: "bg-[#ECEEF1] dark:bg-[#24272B]", border: "border-[#CDD2D8] dark:border-[#3A3F45]", dot: "bg-[#6B7179]" },
   DUPLA: { bg: "bg-[#ECEEF1] dark:bg-[#24272B]", border: "border-[#CDD2D8] dark:border-[#3A3F45]", dot: "bg-[#6B7179]" },
   BORRADOR: { bg: "bg-[#ECEEF1] dark:bg-[#24272B]", border: "border-[#CDD2D8] dark:border-[#3A3F45]", dot: "bg-[#A2A8B0]" },

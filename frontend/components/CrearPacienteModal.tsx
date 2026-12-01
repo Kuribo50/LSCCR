@@ -7,6 +7,7 @@ import CampoFecha, { fechaHoyKey } from "./CampoFecha";
 import Autocompletar from "./Autocompletar";
 import AdministrarDiagnosticos, { type Diagnostico } from "./AdministrarDiagnosticos";
 import { api } from "@/lib/api";
+import { CATEGORIAS_SELECCIONABLES } from "@/lib/categorias";
 import { CATEGORIA_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import type { Categoria, Paciente, Prioridad } from "@/lib/types";
 import { formatearRut } from "@/lib/rut";
@@ -28,18 +29,8 @@ interface Props {
 }
 
 const PRIORIDADES: Prioridad[] = ["ALTA", "MEDIANA", "MODERADA", "LICENCIA_MEDICA"];
-const CATEGORIAS: Categoria[] = [
-  "MAS65",
-  "OA_MENOS65",
-  "HOMBROS",
-  "LUMBAGOS",
-  "SDNT",
-  "SDT",
-  "OTROS_NEUROS",
-  "AATT",
-  "DUPLA",
-  "BORRADOR",
-];
+// "Mayor 65" es un dato de edad, no una categoría: no se ofrece.
+const CATEGORIAS: Categoria[] = CATEGORIAS_SELECCIONABLES;
 
 export default function CrearPacienteModal({ isOpen, onOpenChange, onSuccess }: Props) {
   const { user } = useAuth();

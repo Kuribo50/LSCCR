@@ -19,6 +19,7 @@ export type Categoria =
   | "SDNT"
   | "SDT"
   | "OTROS_NEUROS"
+  | "NEURO_PRIORITARIOS"
   | "AATT"
   | "DUPLA";
 export type Estado =
@@ -721,12 +722,13 @@ export const ROL_LABELS: Record<Rol, string> = {
 export const CATEGORIA_LABELS: Record<Categoria, string> = {
   BORRADOR: "No categorizado",
   MAS65: "Mayor 65",
-  OA_MENOS65: "OA <65",
+  OA_MENOS65: "Artrosis",
   HOMBROS: "Hombros",
   LUMBAGOS: "Lumbagos",
   SDNT: "SDNT",
   SDT: "SDT",
   OTROS_NEUROS: "Otros Neuros",
+  NEURO_PRIORITARIOS: "Neuro prioritarios",
   AATT: "AATT",
   DUPLA: "Dupla",
 };
