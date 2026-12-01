@@ -23,6 +23,7 @@ import CambiarEstadoModal from '@/components/CambiarEstadoModal'
 import RegistrarContactoModal from '@/components/RegistrarContactoModal'
 import ProximaAtencionModal from '@/components/ProximaAtencionModal'
 import { TIPOS_OBSERVACION } from '@/components/ObservacionesPaciente'
+import ProblemasPaciente from '@/components/ProblemasPaciente'
 import BadgeEstado from '@/components/BadgeEstado'
 import BadgePrioridad from '@/components/BadgePrioridad'
 import BadgeRiesgo from '@/components/BadgeRiesgo'
@@ -228,6 +229,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
         <div className="grid grid-cols-1 gap-4 rounded-b-2xl border-t border-slate-200 bg-slate-50/70 p-4 dark:border-ink-black-600 dark:bg-ink-black-900/50 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-4">
             <ResumenSeguimiento eventos={perfil.historia} derivaciones={perfil.derivaciones} />
+            {user.rol !== 'MEDICO' && <ProblemasPaciente pacienteId={actual.id} usuario={user} onCambio={refrescar} />}
           <HistoriaTimeline
             eventos={perfil.historia}
             derivaciones={perfil.derivaciones}

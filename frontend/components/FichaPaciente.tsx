@@ -56,6 +56,7 @@ import FondoPestana from "./FondoPestana";
 import { puedeCorregirDatos } from "@/lib/roles";
 import { AlertaPanel } from "./AlertaChip";
 import ObservacionesPaciente from "./ObservacionesPaciente";
+import ProblemasPaciente from "./ProblemasPaciente";
 
 const MotionOverlay = motion.create(ModalOverlay);
 const MotionDialog = motion.create(Dialog);
@@ -585,6 +586,12 @@ export default function FichaPaciente({
                 )}
               </dl>
             </motion.section>
+
+            {usuario.rol !== "MEDICO" && (
+              <motion.div variants={itemEntrada}>
+                <ProblemasPaciente pacienteId={paciente.id} usuario={usuario} />
+              </motion.div>
+            )}
 
             {usuario.rol !== "MEDICO" && (
               <motion.div variants={itemEntrada}>
