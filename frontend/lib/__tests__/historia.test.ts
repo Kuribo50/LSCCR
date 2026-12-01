@@ -1,13 +1,14 @@
 import { describe, it, expect } from "vitest";
 import {
-  actividadPorMes,
   agruparPorMes,
   diasEnEstadoAnterior,
-  diasPorEstado,
+  recorrido,
   resumenAsistencia,
   resumenContactos,
   ultimosResultados,
+  fechaLocalMs,
   filtrarHistoria,
+  progresoIntentos,
   puedeAgendarDerivacion,
   puedeJustificar,
   puedeLlamarDeNuevo,
@@ -128,23 +129,6 @@ describe("puedeAgendarDerivacion (replica PuedeProgramarAtencion)", () => {
     expect(puedeAgendarDerivacion({ id: 9, rol: "MEDICO" }, derivacion({}))).toBe(false));
 });
 
-describe("actividadPorMes", () => {
-  const eventos = [
-    ev("CONTACTO", "2026-11-20T12:00:00"),
-    ev("INASISTENCIA", "2026-11-05T12:00:00"),
-    ev("AGENDA_NO_ASISTIO", "2026-11-04T12:00:00"),
-    ev("CAMBIO_ESTADO", "2026-10-10T12:00:00"),
-    ev("NOTA", "2026-10-02T12:00:00"),
-  ];
-  it("cuenta por mes y por tipo, del mes más antiguo al más reciente", () => {
-    expect(actividadPorMes(eventos)).toEqual([
-      { mes: "oct 26", Llamados: 0, Faltas: 0, Agenda: 0, Estados: 1, Notas: 1 },
-      { mes: "nov 26", Llamados: 1, Faltas: 2, Agenda: 1, Estados: 0, Notas: 0 },
-    ]);
-  });
-  it("sin eventos no hay meses", () => expect(actividadPorMes([])).toEqual([]));
-});
-
 describe("resumenContactos", () => {
   it("separa confirmados de sin respuesta", () => {
     const r = resumenContactos([
@@ -183,35 +167,6 @@ describe("diasEnEstadoAnterior", () => {
   });
 });
 
-describe("diasPorEstado", () => {
-  const cambio = (id: number, fecha: string, nuevo: string, paciente_id = 1) =>
-    ev("CAMBIO_ESTADO", fecha, { id, paciente_id, estado_nuevo: nuevo });
-
-  it("suma los días en cada estado hasta hoy si el último sigue activo", () => {
-    const r = diasPorEstado(
-      [cambio(2, "2026-11-11T00:00:00", "INGRESADO"), cambio(1, "2026-11-01T00:00:00", "PENDIENTE")],
-      1,
-      new Date("2026-11-16T00:00:00"),
-    );
-    expect(r).toEqual([
-      { estado: "PENDIENTE", dias: 10 },
-      { estado: "INGRESADO", dias: 5 },
-    ]);
-  });
-  it("un estado final cerrado no suma días y los de cero se omiten", () => {
-    const r = diasPorEstado(
-      [cambio(2, "2026-11-11T00:00:00", "ALTA_MEDICA"), cambio(1, "2026-11-01T00:00:00", "INGRESADO")],
-      1,
-      new Date("2026-12-31T00:00:00"),
-    );
-    expect(r).toEqual([{ estado: "INGRESADO", dias: 10 }]);
-  });
-  it("solo cuenta la derivación pedida", () => {
-    const r = diasPorEstado([cambio(1, "2026-11-01T00:00:00", "PENDIENTE", 2)], 1, new Date("2026-11-16T00:00:00"));
-    expect(r).toEqual([]);
-  });
-});
-
 describe("ultimosResultados", () => {
   const citas = [
     ev("AGENDA_NO_ASISTIO", "2026-11-03T00:00:00"),
@@ -232,4 +187,73 @@ describe("ultimosResultados", () => {
   it("devuelve solo los n más recientes", () => {
     expect(ultimosResultados(citas, "CITAS", 2).map((r) => r.ok)).toEqual([true, false]);
   });
+});
+
+describe("recorrido", () => {
+  const ficha = { id: 1, fecha_derivacion: "2026-01-01", fecha_ingreso: null as string | null, fecha_egreso: null as string | null };
+  const hoy = new Date("2026-01-11T00:00:00");
+
+  it("va de la derivación a hoy y coloca cada hecho según su fecha", () => {
+    const r = recorrido(
+      [
+        ev("CONTACTO", "2026-01-03T00:00:00", { resultado: "NO_CONTESTA" }),
+        ev("AGENDA_ASISTIO", "2026-01-06T00:00:00"),
+        ev("INASISTENCIA", "2026-01-09T00:00:00"),
+      ],
+      { ...ficha, fecha_ingreso: "2026-01-06" },
+      hoy,
+    );
+    expect(r.ingresoPos).toBeCloseTo(0.5);
+    expect(r.hitos.map((h) => [h.tipo, Math.round(h.pos * 100) / 100])).toEqual([
+      ["llamado_no", 0.2],
+      ["cita_ok", 0.5],
+      ["falta", 0.8],
+    ]);
+  });
+  it("llamado confirmado y falta de agenda tienen su propio tipo", () => {
+    const r = recorrido(
+      [ev("CONTACTO", "2026-01-02T00:00:00", { resultado: "CONTESTA_CONFIRMADO" }), ev("AGENDA_NO_ASISTIO", "2026-01-04T00:00:00")],
+      ficha,
+      hoy,
+    );
+    expect(r.hitos.map((h) => h.tipo)).toEqual(["llamado_ok", "falta"]);
+  });
+  it("si ya egresó, el recorrido termina en el egreso", () => {
+    const r = recorrido([ev("CONTACTO", "2026-01-05T00:00:00", { resultado: "NO_CONTESTA" })], { ...ficha, fecha_egreso: "2026-01-06" }, hoy);
+    expect(r.fin).toBe(new Date("2026-01-06T00:00:00").getTime());
+    expect(r.hitos[0].pos).toBeCloseTo(0.8);
+  });
+  it("solo cuenta los hechos de la derivación pedida y omite estados y notas", () => {
+    const r = recorrido(
+      [ev("CONTACTO", "2026-01-05T00:00:00", { paciente_id: 2 }), ev("CAMBIO_ESTADO", "2026-01-05T00:00:00"), ev("NOTA", "2026-01-05T00:00:00")],
+      ficha,
+      hoy,
+    );
+    expect(r.hitos).toEqual([]);
+  });
+  it("con la derivación hoy mismo no divide por cero", () => {
+    const r = recorrido([], { ...ficha, fecha_derivacion: "2026-01-11" }, hoy);
+    expect(r.ingresoPos).toBeNull();
+    expect(Number.isFinite(r.fin - r.inicio)).toBe(true);
+  });
+});
+
+describe("progresoIntentos", () => {
+  it("sin umbral no hay progreso", () =>
+    expect(progresoIntentos({ intentos_estado: 2, intentos_umbral: null })).toBeNull());
+  it("lejos del umbral es ok", () =>
+    expect(progresoIntentos({ intentos_estado: 1, intentos_umbral: 4 })).toEqual({ intentos: 1, umbral: 4, restantes: 3, nivel: "ok" }));
+  it("a un intento del umbral es aviso", () =>
+    expect(progresoIntentos({ intentos_estado: 2, intentos_umbral: 3 })).toEqual({ intentos: 2, umbral: 3, restantes: 1, nivel: "aviso" }));
+  it("en el umbral es límite", () =>
+    expect(progresoIntentos({ intentos_estado: 3, intentos_umbral: 3 })).toMatchObject({ restantes: 0, nivel: "limite" }));
+  it("intentos ausentes cuentan como cero", () =>
+    expect(progresoIntentos({ intentos_umbral: 3 })).toMatchObject({ intentos: 0, restantes: 3, nivel: "ok" }));
+});
+
+describe("fechaLocalMs", () => {
+  it("una fecha sin hora es la medianoche local, no UTC", () =>
+    expect(fechaLocalMs("2026-10-27")).toBe(new Date("2026-10-27T00:00:00").getTime()));
+  it("una fecha con hora se respeta", () =>
+    expect(fechaLocalMs("2026-10-27T15:30:00")).toBe(new Date("2026-10-27T15:30:00").getTime()));
 });

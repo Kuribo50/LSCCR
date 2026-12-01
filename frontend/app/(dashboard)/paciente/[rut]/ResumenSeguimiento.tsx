@@ -1,19 +1,14 @@
 'use client'
 
 import { useMemo } from 'react'
-import dynamic from 'next/dynamic'
 import { FiAlertTriangle, FiBarChart2 } from 'react-icons/fi'
 import {
-  actividadPorMes, diasPorEstado, resumenAsistencia, resumenContactos, ultimosResultados, type EventoHistoria,
+  progresoIntentos, resumenAsistencia, resumenContactos, ultimosResultados, type EventoHistoria,
 } from '@/lib/historia'
 import type { Paciente } from '@/lib/types'
 import { formatearFechaHoraCorta } from '@/lib/utils'
-
-// Recharts se carga solo en el cliente para no inflar el primer render ni medir un contenedor sin tamaño.
-const GraficosSeguimiento = dynamic(() => import('./GraficosSeguimiento'), {
-  ssr: false,
-  loading: () => <div className="h-[190px]" aria-hidden="true" />,
-})
+import Alerta from './Alerta'
+import RecorridoTiempo from './RecorridoTiempo'
 
 function fmtFecha(valor?: string | null) {
   if (!valor) return null
@@ -51,13 +46,35 @@ function Racha({
   )
 }
 
-/** Cifras (DaisyUI stats), rachas y gráficos del seguimiento del paciente, calculados con su historia. */
+/** Llamados sin respuesta frente al umbral que cambia el estado. */
+function Intentos({ paciente }: { paciente: Paciente }) {
+  const p = progresoIntentos(paciente)
+  if (!p) return null
+  const color = p.nivel === 'limite' ? 'd-progress-error' : p.nivel === 'aviso' ? 'd-progress-warning' : 'd-progress-info'
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between text-xs">
+        <span className="font-semibold text-slate-600 dark:text-ink-black-200">Sin respuesta</span>
+        <span className="tabular-nums text-slate-500 dark:text-ink-black-300">
+          {p.intentos} de {p.umbral}
+        </span>
+      </div>
+      <progress className={`d-progress w-full ${color}`} value={p.intentos} max={p.umbral} aria-label={`${p.intentos} de ${p.umbral} llamados sin respuesta`} />
+      {p.nivel !== 'ok' && (
+        <p className="mt-1.5 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300">
+          <Alerta motivo="Cerca del umbral" size={13} />
+          {p.nivel === 'limite' ? 'Llegó al umbral' : 'Un intento más cambia el estado'}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** Cifras (DaisyUI stats), recorrido en el tiempo y rachas del paciente, calculados con su historia. */
 export default function ResumenSeguimiento({
   eventos, derivaciones,
 }: { eventos: EventoHistoria[]; derivaciones: Paciente[] }) {
   const actual = derivaciones[0]
-  const actividad = useMemo(() => actividadPorMes(eventos), [eventos])
-  const estados = useMemo(() => diasPorEstado(eventos, actual?.id ?? 0, new Date()), [eventos, actual?.id])
   const contactos = useMemo(() => resumenContactos(eventos), [eventos])
   const asistencia = useMemo(() => resumenAsistencia(eventos), [eventos])
   const citas = useMemo(() => ultimosResultados(eventos, 'CITAS', 14), [eventos])
@@ -70,6 +87,8 @@ export default function ResumenSeguimiento({
   const totalContactos = contactos.confirmados + contactos.sinRespuesta
   const ultimoContacto = actual?.ultimo_llamado
   const factores = actual?.riesgo_factores ?? []
+  const hayRachas = citas.length > 0 || llamados.length > 0
+  const hayIntentos = progresoIntentos(actual) !== null
 
   return (
     <section
@@ -134,14 +153,19 @@ export default function ResumenSeguimiento({
           </div>
         )}
 
-        {(citas.length > 0 || llamados.length > 0) && (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <Racha titulo="Citas" items={citas} colorOk="bg-emerald-500" colorMal="bg-red-500" textoOk="Asistió" textoMal="No asistió" />
-            <Racha titulo="Llamados" items={llamados} colorOk="bg-blue-500" colorMal="bg-slate-300 dark:bg-ink-black-500" textoOk="Contestó" textoMal="Sin respuesta" />
+        <RecorridoTiempo eventos={eventos} actual={actual} />
+
+        {(hayIntentos || hayRachas) && (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Intentos paciente={actual} />
+            {hayRachas && (
+              <div className="space-y-2">
+                <Racha titulo="Citas" items={citas} colorOk="bg-emerald-500" colorMal="bg-red-500" textoOk="Asistió" textoMal="No asistió" />
+                <Racha titulo="Llamados" items={llamados} colorOk="bg-blue-500" colorMal="bg-slate-300 dark:bg-ink-black-500" textoOk="Contestó" textoMal="Sin respuesta" />
+              </div>
+            )}
           </div>
         )}
-
-        <GraficosSeguimiento actividad={actividad} estados={estados} />
       </div>
     </section>
   )

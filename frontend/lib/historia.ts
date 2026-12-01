@@ -73,40 +73,6 @@ export function agruparPorMes(
   return Array.from(grupos.values());
 }
 
-const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
-export interface ActividadMes {
-  mes: string;
-  Llamados: number;
-  Faltas: number;
-  Agenda: number;
-  Estados: number;
-  Notas: number;
-}
-
-/** Hechos por mes y por tipo, del mes más antiguo al más reciente (para el gráfico de barras). */
-export function actividadPorMes(eventos: EventoHistoria[]): ActividadMes[] {
-  const meses = new Map<string, ActividadMes>();
-  for (const e of eventos) {
-    const d = new Date(e.fecha);
-    if (Number.isNaN(d.getTime())) continue;
-    const clave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const fila = meses.get(clave) ?? {
-      mes: `${MESES_CORTOS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`,
-      Llamados: 0, Faltas: 0, Agenda: 0, Estados: 0, Notas: 0,
-    };
-    if (INCLUYE.LLAMADOS(e.tipo)) fila.Llamados += 1;
-    if (INCLUYE.FALTAS(e.tipo)) fila.Faltas += 1;
-    if (INCLUYE.AGENDA(e.tipo)) fila.Agenda += 1;
-    if (INCLUYE.ESTADOS(e.tipo)) fila.Estados += 1;
-    if (INCLUYE.NOTAS(e.tipo)) fila.Notas += 1;
-    meses.set(clave, fila);
-  }
-  return Array.from(meses.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, fila]) => fila);
-}
-
 export function resumenContactos(eventos: EventoHistoria[]): { confirmados: number; sinRespuesta: number } {
   const contactos = eventos.filter((e) => e.tipo === "CONTACTO");
   const confirmados = contactos.filter((e) => e.resultado === "CONTESTA_CONFIRMADO").length;
@@ -143,29 +109,6 @@ export function diasEnEstadoAnterior(eventos: EventoHistoria[]): Record<string, 
   return resultado;
 }
 
-const ESTADOS_ACTIVOS: Estado[] = ["PENDIENTE", "RESCATE", "INGRESADO"];
-
-/**
- * Días que una derivación pasó en cada estado, en el orden en que los vivió. El último estado corre hasta
- * `hoy` si sigue activo; si es de cierre no suma días. Los estados con cero días se omiten.
- */
-export function diasPorEstado(eventos: EventoHistoria[], pacienteId: number, hoy: Date): { estado: string; dias: number }[] {
-  const cambios = eventos
-    .filter((e) => e.tipo === "CAMBIO_ESTADO" && e.paciente_id === pacienteId && e.estado_nuevo)
-    .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
-  const totales = new Map<string, number>();
-  cambios.forEach((c, i) => {
-    const inicio = new Date(c.fecha).getTime();
-    const siguiente = cambios[i + 1];
-    const estado = c.estado_nuevo as string;
-    const fin = siguiente ? new Date(siguiente.fecha).getTime() : ESTADOS_ACTIVOS.includes(estado as Estado) ? hoy.getTime() : inicio;
-    totales.set(estado, (totales.get(estado) ?? 0) + Math.round((fin - inicio) / DIA_MS));
-  });
-  return Array.from(totales.entries())
-    .filter(([, dias]) => dias > 0)
-    .map(([estado, dias]) => ({ estado, dias }));
-}
-
 /** Últimas citas (asistió / no asistió) o llamados (confirmado / no), de la más antigua a la más reciente. */
 export function ultimosResultados(
   eventos: EventoHistoria[],
@@ -181,6 +124,68 @@ export function ultimosResultados(
       etiqueta: e.titulo,
     }));
   return filas.slice(-n);
+}
+
+/** Milisegundos de una fecha del backend: sin hora es la medianoche local (no UTC, que la correría un día en Chile). */
+export function fechaLocalMs(valor: string): number {
+  return new Date(valor.length <= 10 ? `${valor}T00:00:00` : valor).getTime();
+}
+
+export type TipoHito = "llamado_ok" | "llamado_no" | "cita_ok" | "falta";
+
+export interface Hito {
+  tipo: TipoHito;
+  /** Posición en el recorrido, de 0 (derivación) a 1 (hoy o egreso). */
+  pos: number;
+  fecha: string;
+  etiqueta: string;
+}
+
+/**
+ * Recorrido de una derivación sobre una línea de tiempo: de la derivación a hoy (o al egreso), con cada llamado,
+ * cita y falta en su fecha real. Los cambios de estado y las notas no entran: nacen al importar y no marcan cuándo ocurrió algo.
+ */
+export function recorrido(
+  eventos: EventoHistoria[],
+  ficha: { id: number; fecha_derivacion: string; fecha_ingreso: string | null; fecha_egreso: string | null },
+  hoy: Date,
+): { inicio: number; fin: number; ingresoPos: number | null; hitos: Hito[] } {
+  const tipoDe = (e: EventoHistoria): TipoHito | null => {
+    if (e.tipo === "CONTACTO") return e.resultado === "CONTESTA_CONFIRMADO" ? "llamado_ok" : "llamado_no";
+    if (e.tipo === "AGENDA_ASISTIO") return "cita_ok";
+    if (e.tipo === "INASISTENCIA" || e.tipo === "AGENDA_NO_ASISTIO") return "falta";
+    return null;
+  };
+  const propios = eventos
+    .filter((e) => e.paciente_id === ficha.id && tipoDe(e) !== null)
+    .map((e) => ({ e, ms: fechaLocalMs(e.fecha) }))
+    .filter(({ ms }) => !Number.isNaN(ms))
+    .sort((a, b) => a.ms - b.ms);
+
+  const derivacion = fechaLocalMs(ficha.fecha_derivacion);
+  const cierre = ficha.fecha_egreso ? fechaLocalMs(ficha.fecha_egreso) : hoy.getTime();
+  const inicio = Math.min(Number.isNaN(derivacion) ? Infinity : derivacion, propios[0]?.ms ?? Infinity, cierre);
+  const fin = Math.max(cierre, propios[propios.length - 1]?.ms ?? -Infinity);
+  const largo = fin - inicio;
+  const pos = (ms: number) => (largo > 0 ? Math.min(1, Math.max(0, (ms - inicio) / largo)) : 0);
+
+  return {
+    inicio,
+    fin,
+    ingresoPos: ficha.fecha_ingreso ? pos(fechaLocalMs(ficha.fecha_ingreso)) : null,
+    hitos: propios.map(({ e, ms }) => ({ tipo: tipoDe(e) as TipoHito, pos: pos(ms), fecha: e.fecha, etiqueta: e.titulo })),
+  };
+}
+
+/** Llamados sin respuesta frente al umbral que cambia el estado. Null cuando no aplica. */
+export function progresoIntentos(
+  p: Pick<Paciente, "intentos_umbral"> & Partial<Pick<Paciente, "intentos_estado">>,
+): { intentos: number; umbral: number; restantes: number; nivel: "ok" | "aviso" | "limite" } | null {
+  const umbral = p.intentos_umbral;
+  if (!umbral) return null;
+  const intentos = p.intentos_estado ?? 0;
+  const restantes = Math.max(0, umbral - intentos);
+  return { intentos, umbral, restantes, nivel: restantes === 0 ? "limite" : restantes === 1 ? "aviso" : "ok" };
 }
 
 /** Una falta se justifica desde su fila si tiene inasistencia registrada y aún no está justificada. */
