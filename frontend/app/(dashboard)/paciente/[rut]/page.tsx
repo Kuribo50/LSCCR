@@ -12,7 +12,7 @@ import { getErrorMessage } from '@/lib/errors'
 import type { Estado, GrupoPacientes, Paciente, PerfilPaciente, TipoObservacion } from '@/lib/types'
 import { formatearRut } from '@/lib/rut'
 import { puedeCorregirDatos } from '@/lib/roles'
-import { resumenCabecera } from '@/lib/historia'
+import { puedeAgendarDerivacion, resumenCabecera } from '@/lib/historia'
 import { botonPrimario, botonSecundario } from '@/lib/botones'
 import { nombreLegible } from '@/lib/utils'
 import BotonCopiar from '@/components/BotonCopiar'
@@ -27,8 +27,6 @@ import BadgePrioridad from '@/components/BadgePrioridad'
 import BadgeRiesgo from '@/components/BadgeRiesgo'
 import HistoriaTimeline from './HistoriaTimeline'
 import ColumnaLateral from './ColumnaLateral'
-
-const ESTADOS_PROGRAMABLES: Estado[] = ['PENDIENTE', 'RESCATE', 'INGRESADO']
 
 function fmtFecha(valor?: string | null) {
   if (!valor) return null
@@ -176,7 +174,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
                   <FiPhone size={12} aria-hidden="true" /> Registrar llamado
                 </button>
               )}
-              {ESTADOS_PROGRAMABLES.includes(actual.estado) && (
+              {puedeAgendarDerivacion(user, actual) && (
                 <button type="button" className={botonPrimario} onClick={() => setAgendando(actual)}>
                   <FiCalendar size={12} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
                 </button>

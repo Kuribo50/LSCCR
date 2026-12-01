@@ -131,13 +131,13 @@ def construir_historia(paciente: Paciente, usuario=None, incluir_notas: bool = F
         }
         if registro.resultado == RegistroAgendaPaciente.Resultado.NO_ASISTIO:
             # La falta de la agenda es la misma inasistencia del día: se justifica desde aquí.
-            inasistencia = por_fecha.get(registro.fecha_programada.date())
+            inasistencia = por_fecha.get(timezone.localdate(registro.fecha_programada))
             evento["inasistencia_id"] = inasistencia.id if inasistencia else None
             evento["justificada"] = inasistencia.justificada if inasistencia else None
         acciones.append(evento)
 
     fechas_inasistencia_agenda = {
-        registro.fecha_programada.date()
+        timezone.localdate(registro.fecha_programada)
         for registro in registros_agenda
         if registro.resultado == RegistroAgendaPaciente.Resultado.NO_ASISTIO
     }

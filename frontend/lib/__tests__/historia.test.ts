@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   agruparPorMes,
   filtrarHistoria,
+  puedeAgendarDerivacion,
   puedeJustificar,
   puedeLlamarDeNuevo,
   resumenCabecera,
@@ -103,4 +104,20 @@ describe("resumenCabecera", () => {
       proximaCita: "2026-12-05T10:00:00",
     });
   });
+});
+
+describe("puedeAgendarDerivacion (replica PuedeProgramarAtencion)", () => {
+  const derivacion = (extra: Partial<Paciente>) => ({ estado: "INGRESADO", kine_asignado: 5, ...extra }) as Paciente;
+  it("el administrador agenda a cualquier paciente con responsable", () =>
+    expect(puedeAgendarDerivacion({ id: 1, rol: "ADMIN" }, derivacion({}))).toBe(true));
+  it("un profesional agenda a sus pacientes", () =>
+    expect(puedeAgendarDerivacion({ id: 5, rol: "KINE" }, derivacion({}))).toBe(true));
+  it("un profesional no agenda a pacientes de otro", () =>
+    expect(puedeAgendarDerivacion({ id: 6, rol: "KINE" }, derivacion({}))).toBe(false));
+  it("nadie agenda a un paciente sin responsable", () =>
+    expect(puedeAgendarDerivacion({ id: 1, rol: "ADMIN" }, derivacion({ kine_asignado: null }))).toBe(false));
+  it("no se agenda en estados cerrados", () =>
+    expect(puedeAgendarDerivacion({ id: 1, rol: "ADMIN" }, derivacion({ estado: "ALTA_MEDICA" }))).toBe(false));
+  it("el médico no agenda", () =>
+    expect(puedeAgendarDerivacion({ id: 9, rol: "MEDICO" }, derivacion({}))).toBe(false));
 });

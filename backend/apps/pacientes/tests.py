@@ -830,6 +830,26 @@ class PacienteWorkflowTests(APITestCase):
         self.assertEqual(accion["inasistencia_id"], inasistencia.id)
         self.assertIs(accion["justificada"], False)
 
+    def test_historial_acciones_agenda_no_asistio_enlaza_por_fecha_local(self):
+        paciente = self.crear_paciente(estado=Paciente.Estado.INGRESADO)
+        # 22:30 en Santiago ya es el día siguiente en UTC; la inasistencia se guarda con la fecha local.
+        local = timezone.make_aware(datetime(2026, 11, 10, 22, 30), timezone.get_current_timezone())
+        RegistroAgendaPaciente.objects.create(
+            paciente=paciente,
+            usuario=self.admin,
+            fecha_programada=local,
+            resultado=RegistroAgendaPaciente.Resultado.NO_ASISTIO,
+        )
+        inasistencia = InasistenciaPaciente.objects.create(
+            paciente=paciente, usuario=self.admin, fecha=timezone.localdate(local), motivo="x"
+        )
+
+        response = self.client.get(f"/api/pacientes/{paciente.id}/historial-acciones/")
+
+        tipos = [a["tipo"] for a in response.data["acciones"]]
+        self.assertEqual(tipos, ["AGENDA_NO_ASISTIO"])
+        self.assertEqual(response.data["acciones"][0]["inasistencia_id"], inasistencia.id)
+
     def test_historial_acciones_no_incluye_notas(self):
         paciente = self.crear_paciente(estado=Paciente.Estado.INGRESADO)
         ObservacionPaciente.objects.create(paciente=paciente, texto="Nota", autor=self.admin)

@@ -1,4 +1,4 @@
-import type { Estado, ObservacionPaciente, Paciente, TipoObservacion } from "./types";
+import type { Estado, ObservacionPaciente, Paciente, TipoObservacion, Usuario } from "./types";
 
 /** Un hecho de la historia del paciente (lo arma el backend en `historia.py`). */
 export interface EventoHistoria {
@@ -90,6 +90,15 @@ export function puedeLlamarDeNuevo(e: EventoHistoria, esUltimoContacto: boolean,
     esUltimoContacto &&
     ESTADOS_DE_LLAMADO.includes(estadoDerivacion)
   );
+}
+
+const ESTADOS_PROGRAMABLES: Estado[] = ["PENDIENTE", "RESCATE", "INGRESADO"];
+
+/** Replica PuedeProgramarAtencion: estado activo, con responsable, y un profesional solo agenda a los suyos. */
+export function puedeAgendarDerivacion(user: Pick<Usuario, "id" | "rol">, derivacion: Paciente): boolean {
+  if (!ESTADOS_PROGRAMABLES.includes(derivacion.estado) || derivacion.kine_asignado === null) return false;
+  if (user.rol === "ADMIN") return true;
+  return user.rol === "KINE" && derivacion.kine_asignado === user.id;
 }
 
 export function resumenCabecera(
