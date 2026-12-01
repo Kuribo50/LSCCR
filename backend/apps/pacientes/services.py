@@ -205,3 +205,19 @@ def crear_observaciones_iniciales(pacientes, autor=None) -> int:
             nuevas.append(ObservacionPaciente(paciente=paciente, tipo=tipo, texto=texto, fijada=fijada, autor=autor))
     ObservacionPaciente.objects.bulk_create(nuevas, batch_size=500)
     return len(nuevas)
+
+
+def categorias_clinicas(diagnostico: str) -> list[str]:
+    """Categorías clínicas (sin la de edad) de un diagnóstico de una o varias líneas.
+
+    Cada línea se clasifica por separado; se descartan las que no calzan con
+    ninguna regla y las repetidas, y se conserva el orden de aparición.
+    """
+    encontradas: list[str] = []
+    for linea in (diagnostico or "").splitlines():
+        if not linea.strip():
+            continue
+        categoria = categoria_por_diagnostico(linea, 0)
+        if categoria != Paciente.Categoria.BORRADOR and categoria not in encontradas:
+            encontradas.append(str(categoria))
+    return encontradas

@@ -496,3 +496,58 @@ class Diagnostico(models.Model):
 
     def __str__(self):
         return self.nombre
+
+
+class ProblemaPaciente(models.Model):
+    """Problema adicional de un paciente (el principal sigue en `Paciente`).
+
+    Un RUT que ya existe y llega con otro problema crea uno de estos en
+    POR_CONFIRMAR; un profesional lo confirma, un kine lo toma y lo cierra.
+    Las transiciones viven en `services.py`.
+    """
+
+    class Estado(models.TextChoices):
+        POR_CONFIRMAR = "POR_CONFIRMAR", "Por confirmar"
+        POR_TOMAR = "POR_TOMAR", "Por tomar"
+        EN_ATENCION = "EN_ATENCION", "En atención"
+        CERRADO = "CERRADO", "Cerrado"
+
+    paciente = models.ForeignKey(Paciente, related_name="problemas", on_delete=models.CASCADE)
+    diagnostico = models.TextField()
+    categoria = models.CharField(max_length=20, choices=Paciente.Categoria.choices)
+    fecha_derivacion = models.DateField()
+    estado = models.CharField(
+        max_length=20, choices=Estado.choices, default=Estado.POR_CONFIRMAR, db_index=True
+    )
+    kine_asignado = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="problemas_asignados",
+    )
+    confirmado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="problemas_confirmados",
+    )
+    fecha_confirmacion = models.DateTimeField(null=True, blank=True)
+    fecha_cierre = models.DateTimeField(null=True, blank=True)
+    notas_cierre = models.TextField(blank=True, default="")
+    importacion_origen = models.ForeignKey(
+        "importar.ImportacionMensual",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="problemas_creados",
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["fecha_derivacion", "id"]
+
+    def __str__(self):
+        return f"{self.paciente_id}: {self.diagnostico} ({self.estado})"
