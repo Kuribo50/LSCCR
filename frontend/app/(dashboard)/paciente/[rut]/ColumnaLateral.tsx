@@ -13,8 +13,8 @@ function fmtFecha(valor?: string | null) {
 function Seccion({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <section>
-      <h2 className="text-[11px] font-extrabold uppercase tracking-wide text-[color:var(--text-muted)]">{titulo}</h2>
-      <div className="mt-2 space-y-1.5 text-sm text-[color:var(--text-secondary)]">{children}</div>
+      <h2 className="text-xs font-extrabold text-slate-900 dark:text-white">{titulo}</h2>
+      <div className="mt-1.5 space-y-1 text-[13px] text-slate-600 dark:text-ink-black-200">{children}</div>
     </section>
   )
 }
@@ -24,8 +24,8 @@ function Dato({ etiqueta, valor }: { etiqueta: string; valor?: string | null }) 
   if (!valor) return null
   return (
     <p>
-      <span className="text-[color:var(--text-muted)]">{etiqueta}: </span>
-      <span className="font-semibold text-[color:var(--text-primary)]">{valor}</span>
+      <span className="text-slate-500 dark:text-ink-black-300">{etiqueta}: </span>
+      <span className="font-bold text-slate-900 dark:text-white">{valor}</span>
     </p>
   )
 }
@@ -39,7 +39,7 @@ export default function ColumnaLateral({
   grupos: GrupoPacientes[]
 }) {
   return (
-    <aside className="space-y-6" aria-label="Datos del paciente">
+    <aside className="space-y-5 border-t border-slate-200 px-5 py-4 dark:border-ink-black-600 lg:border-l lg:border-t-0" aria-label="Datos del paciente">
       <Seccion titulo="Contacto y sector">
         <Dato etiqueta="Teléfono" valor={actual.telefono} />
         <Dato etiqueta="Recados" valor={actual.telefono_recados} />
@@ -60,12 +60,12 @@ export default function ColumnaLateral({
 
       <Seccion titulo="Notas fijadas">
         {notasFijadas.length === 0 ? (
-          <p className="text-[color:var(--text-muted)]">Sin notas fijadas.</p>
+          <p className="text-slate-500 dark:text-ink-black-300">Sin notas fijadas.</p>
         ) : (
           notasFijadas.map((n) => (
             <div key={n.id}>
-              <p className="whitespace-pre-wrap text-[color:var(--text-primary)]">{n.texto}</p>
-              <p className="text-[11px] text-[color:var(--text-muted)]">
+              <p className="whitespace-pre-wrap text-slate-800 dark:text-ink-black-50">{n.texto}</p>
+              <p className="text-[11px] font-medium text-slate-500 dark:text-ink-black-300">
                 {n.tipo_label}
                 {n.autor_nombre ? ` · ${n.autor_nombre}` : ''}
               </p>
@@ -80,10 +80,10 @@ export default function ColumnaLateral({
             <Link
               key={g.id}
               href={`/grupos?grupo=${g.id}`}
-              className="block font-semibold text-[color:var(--brand)] hover:underline"
+              className="block font-bold text-blue-600 hover:underline dark:text-blue-300"
             >
               {g.nombre}
-              <span className="font-normal text-[color:var(--text-muted)]"> · {g.tipo_label}</span>
+              <span className="font-medium text-slate-500 dark:text-ink-black-300"> · {g.tipo_label}</span>
             </Link>
           ))}
         </Seccion>

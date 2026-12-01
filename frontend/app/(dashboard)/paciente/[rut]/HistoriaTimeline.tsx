@@ -40,10 +40,12 @@ interface Props {
   /** Tras justificar o tocar una nota, la página recarga el perfil. */
   onCambio: () => void
   onNuevaNota: () => void
+  /** Formulario entre los filtros y la lista (p. ej. nueva nota). */
+  encima?: React.ReactNode
 }
 
 export default function HistoriaTimeline({
-  eventos, derivaciones, puedeActuar, onLlamarDeNuevo, onCambio, onNuevaNota,
+  eventos, derivaciones, puedeActuar, onLlamarDeNuevo, onCambio, onNuevaNota, encima,
 }: Props) {
   const { success: toastSuccess, error: toastError } = useToast()
   const [filtro, setFiltro] = useState<FiltroHistoria>('TODO')
@@ -78,19 +80,23 @@ export default function HistoriaTimeline({
   const clave = (e: EventoHistoria) => `${e.tipo}-${e.id}`
 
   return (
-    <section aria-label="Historia del paciente">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrar historia">
+    <section aria-label="Historia del paciente" className="min-w-0">
+      <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50/60 px-5 py-2.5 dark:border-ink-black-600 dark:bg-ink-black-900/40">
+        <div
+          role="group"
+          aria-label="Filtrar historia"
+          className="inline-flex min-w-0 max-w-full items-center gap-0.5 overflow-x-auto rounded-xl bg-slate-100 p-1 [scrollbar-width:none] dark:bg-ink-black-900 [&::-webkit-scrollbar]:hidden"
+        >
           {FILTROS_HISTORIA.map((f) => (
             <button
               key={f.id}
               type="button"
               aria-pressed={filtro === f.id}
               onClick={() => setFiltro(f.id)}
-              className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
+              className={`inline-flex h-7 shrink-0 items-center whitespace-nowrap rounded-lg px-3 text-xs font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/40 ${
                 filtro === f.id
-                  ? 'border-[color:var(--action)] bg-[color:var(--action)] text-white'
-                  : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200'
+                  ? 'bg-blue-500 text-white shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900 dark:text-ink-black-300 dark:hover:text-white'
               }`}
             >
               {f.label}
@@ -98,20 +104,22 @@ export default function HistoriaTimeline({
           ))}
         </div>
         {puedeActuar && (
-          <button type="button" onClick={onNuevaNota} className={botonPrimario}>
+          <button type="button" onClick={onNuevaNota} className={`${botonPrimario} ml-auto`}>
             <FiPlus size={13} aria-hidden="true" /> Nota
           </button>
         )}
       </div>
+      {encima}
 
+      <div className="px-5 pb-4">
       {grupos.length === 0 ? (
-        <p className="py-10 text-center text-sm font-medium text-[color:var(--text-muted)]">
+        <p className="py-12 text-center text-sm font-bold text-slate-500 dark:text-ink-black-300">
           {eventos.length === 0 ? 'Aún no hay movimientos.' : 'No hay movimientos de este tipo.'}
         </p>
       ) : (
         grupos.map((grupo) => (
-          <div key={grupo.clave} className="mt-6">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wide text-[color:var(--text-muted)]">
+          <div key={grupo.clave} className="mt-4">
+            <h3 className="text-xs font-bold capitalize text-slate-500 dark:text-ink-black-300">
               {grupo.etiqueta}
             </h3>
             <ul className="mt-1 divide-y divide-slate-100 dark:divide-ink-black-700">
@@ -123,17 +131,17 @@ export default function HistoriaTimeline({
                     <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${colorPunto(e.tipo)}`} aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-baseline gap-x-2">
-                        <p className="text-sm font-bold text-[color:var(--text-primary)]">{e.titulo}</p>
+                        <p className="text-[13px] font-bold text-slate-900 dark:text-white">{e.titulo}</p>
                         {e.tipo === 'NOTA' && e.fijada && (
                           <span className="text-[11px] font-bold text-amber-700 dark:text-amber-200">Fijada</span>
                         )}
-                        <span className="text-xs text-[color:var(--text-muted)]">
+                        <span className="text-xs font-medium tabular-nums text-slate-500 dark:text-ink-black-300">
                           {fmtFechaHora(e.fecha)}
                           {e.usuario_nombre ? ` · ${e.usuario_nombre}` : ''}
                           {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
                         </span>
                       </div>
-                      {e.descripcion && <p className="text-xs text-[color:var(--text-secondary)]">{e.descripcion}</p>}
+                      {e.descripcion && <p className="text-xs font-medium text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>}
 
                       {editandoNota === e.id && e.tipo === 'NOTA' ? (
                         <EditorTexto
@@ -151,7 +159,7 @@ export default function HistoriaTimeline({
                         />
                       ) : (
                         e.observacion && (
-                          <p className="mt-0.5 whitespace-pre-wrap text-sm text-[color:var(--text-primary)]">{e.observacion}</p>
+                          <p className="mt-0.5 whitespace-pre-wrap text-[13px] text-slate-700 dark:text-ink-black-100">{e.observacion}</p>
                         )
                       )}
 
@@ -220,6 +228,7 @@ export default function HistoriaTimeline({
           </div>
         ))
       )}
+      </div>
 
       <ConfirmDialog
         isOpen={borrando !== null}
@@ -245,7 +254,7 @@ function EditorMotivo({
   const [motivo, setMotivo] = useState('')
   return (
     <div className="mt-2">
-      <p className="text-[11px] font-bold text-[color:var(--text-secondary)]">¿Por qué no asistió?</p>
+      <p className="text-[11px] font-bold text-slate-600 dark:text-ink-black-200">¿Por qué no asistió?</p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {MOTIVOS_FRECUENTES.map((m) => (
           <button

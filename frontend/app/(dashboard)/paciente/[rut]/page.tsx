@@ -14,6 +14,8 @@ import { formatearRut } from '@/lib/rut'
 import { puedeCorregirDatos } from '@/lib/roles'
 import { resumenCabecera } from '@/lib/historia'
 import { botonPrimario, botonSecundario } from '@/lib/botones'
+import { nombreLegible } from '@/lib/utils'
+import BotonCopiar from '@/components/BotonCopiar'
 import { useCargaAlMontar } from '@/lib/useCargaAlMontar'
 import EditarPacienteModal from '@/components/EditarPacienteModal'
 import CambiarEstadoModal from '@/components/CambiarEstadoModal'
@@ -132,64 +134,58 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
   ]
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] space-y-6">
-      <button type="button" onClick={() => router.back()} className={botonSecundario}>
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px]">
+      <button
+        type="button"
+        onClick={() => router.back()}
+        className="inline-flex w-fit items-center gap-1 text-xs font-bold text-blue-600 hover:underline dark:text-blue-300"
+      >
         <FiArrowLeft size={13} aria-hidden="true" /> Volver
       </button>
 
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold uppercase tracking-wide text-[color:var(--text-primary)]">{perfil.nombre}</h1>
-          <p className="mt-1 text-sm text-[color:var(--text-muted)]">
-            <span className="font-mono font-semibold text-[color:var(--text-secondary)]">{formatearRut(perfil.rut)}</span>
-            {' · '}
-            {perfil.edad ? `${perfil.edad} años` : 'Edad sin dato'}
-            {kineNombre ? ` · Responsable: ${kineNombre}` : ' · Sin responsable'}
-          </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            <BadgeEstado estado={actual.estado} />
-            <BadgePrioridad prioridad={actual.prioridad} />
-            <BadgeRiesgo nivel={actual.riesgo_nivel} factores={actual.riesgo_factores ?? []} />
+      <div className="ccr-panel overflow-hidden rounded-2xl">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-extrabold text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-bold tabular-nums text-slate-600 dark:text-ink-black-200">
+              {formatearRut(perfil.rut)}
+              <BotonCopiar texto={formatearRut(perfil.rut)} etiqueta="Copiar RUT" />
+              <span className="font-medium text-slate-500 dark:text-ink-black-300">
+                · {perfil.edad ? `${perfil.edad} años` : 'Edad sin dato'}
+                {kineNombre ? ` · Responsable: ${kineNombre}` : ' · Sin responsable'}
+              </span>
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <BadgeEstado estado={actual.estado} />
+              <BadgePrioridad prioridad={actual.prioridad} />
+              <BadgeRiesgo nivel={actual.riesgo_nivel} factores={actual.riesgo_factores ?? []} />
+            </div>
+            <p className="mt-2 text-xs font-medium text-slate-500 dark:text-ink-black-300">{partesResumen.join(' · ')}</p>
           </div>
-          <p className="mt-2 text-sm text-[color:var(--text-secondary)]">{partesResumen.join(' · ')}</p>
-        </div>
 
-        {puedeActuar && (
-          <div className="flex flex-wrap gap-1.5">
-            <button type="button" className={botonSecundario} onClick={() => setEditarPaciente(actual)}>
-              <FiEdit3 size={12} aria-hidden="true" /> Editar
-            </button>
-            <button type="button" className={botonSecundario} onClick={() => setCambiarEstadoPaciente(actual)}>
-              <FiRefreshCw size={12} aria-hidden="true" /> {actual.estado === 'INGRESADO' ? 'Egresar' : 'Cambiar estado'}
-            </button>
-            {puedeLlamar && (
-              <button type="button" className={botonSecundario} onClick={() => setRegistrarContactoPaciente(actual)}>
-                <FiPhone size={12} aria-hidden="true" /> Registrar llamado
+          {puedeActuar && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" className={botonSecundario} onClick={() => setEditarPaciente(actual)}>
+                <FiEdit3 size={12} aria-hidden="true" /> Editar
               </button>
-            )}
-            {ESTADOS_PROGRAMABLES.includes(actual.estado) && (
-              <button type="button" className={botonPrimario} onClick={() => setAgendando(actual)}>
-                <FiCalendar size={12} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
+              <button type="button" className={botonSecundario} onClick={() => setCambiarEstadoPaciente(actual)}>
+                <FiRefreshCw size={12} aria-hidden="true" /> {actual.estado === 'INGRESADO' ? 'Egresar' : 'Cambiar estado'}
               </button>
-            )}
-          </div>
-        )}
-      </header>
-
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div>
-          {notaAbierta && (
-            <NuevaNota
-              pacienteId={actual.id}
-              onCerrar={() => setNotaAbierta(false)}
-              onCreada={() => {
-                setNotaAbierta(false)
-                refrescar()
-              }}
-              onError={(msg) => toastError(msg)}
-              onOk={(msg) => toastSuccess(msg)}
-            />
+              {puedeLlamar && (
+                <button type="button" className={botonSecundario} onClick={() => setRegistrarContactoPaciente(actual)}>
+                  <FiPhone size={12} aria-hidden="true" /> Registrar llamado
+                </button>
+              )}
+              {ESTADOS_PROGRAMABLES.includes(actual.estado) && (
+                <button type="button" className={botonPrimario} onClick={() => setAgendando(actual)}>
+                  <FiCalendar size={12} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
+                </button>
+              )}
+            </div>
           )}
+        </header>
+
+        <div className="grid grid-cols-1 border-t border-slate-200 dark:border-ink-black-600 lg:grid-cols-[minmax(0,1fr)_320px]">
           <HistoriaTimeline
             eventos={perfil.historia}
             derivaciones={perfil.derivaciones}
@@ -197,9 +193,23 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
             onLlamarDeNuevo={setRegistrarContactoPaciente}
             onCambio={refrescar}
             onNuevaNota={() => setNotaAbierta(true)}
+            encima={
+              notaAbierta && (
+                <NuevaNota
+                  pacienteId={actual.id}
+                  onCerrar={() => setNotaAbierta(false)}
+                  onCreada={() => {
+                    setNotaAbierta(false)
+                    refrescar()
+                  }}
+                  onError={(msg) => toastError(msg)}
+                  onOk={(msg) => toastSuccess(msg)}
+                />
+              )
+            }
           />
+          <ColumnaLateral perfil={perfil} actual={actual} notasFijadas={perfil.notas_fijadas} grupos={grupos} />
         </div>
-        <ColumnaLateral perfil={perfil} actual={actual} notasFijadas={perfil.notas_fijadas} grupos={grupos} />
       </div>
 
       {editarPaciente && (
@@ -291,9 +301,9 @@ function NuevaNota({
   }
 
   return (
-    <div className="mb-4 rounded-xl bg-[var(--bg-card)] p-4">
+    <div className="border-b border-slate-100 px-5 py-4 dark:border-ink-black-700">
       <div className="flex items-center gap-2">
-        <label htmlFor="nota-tipo" className="text-xs font-bold text-[color:var(--text-secondary)]">Tipo</label>
+        <label htmlFor="nota-tipo" className="text-[11px] font-bold text-slate-600 dark:text-ink-black-200">Tipo</label>
         <select
           id="nota-tipo"
           value={tipo}
