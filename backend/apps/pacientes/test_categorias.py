@@ -200,3 +200,117 @@ class SembrarCatalogoTests(TestCase):
         self.planilla = crear_planilla(self.carpeta, FILAS_TABLA, titulo="OTRA")
         with self.assertRaises(CommandError):
             self.correr()
+
+
+import csv
+
+from apps.pacientes.models import MovimientoPaciente
+from apps.pacientes.test_problemas import crear_paciente
+
+
+class RecalcularCategoriasTests(TestCase):
+    def setUp(self):
+        for diagnostico, categoria in (
+            ("LUMBAGO", "LUMBAGOS"), ("ACV", "NEURO_PRIORITARIOS"), ("HOMBRO DOLOROSO", "HOMBROS"),
+        ):
+            DiagnosticoCatalogo.objects.create(diagnostico=diagnostico, categoria=categoria)
+        self.carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.carpeta, ignore_errors=True)
+        self.respaldo = str(Path(self.carpeta) / "respaldo.csv")
+        self.mayor = crear_paciente(rut="111111111", edad=70, categoria="MAS65", diagnostico="LUMBAGO")
+        self.acv = crear_paciente(rut="222222222", categoria="OTROS_NEUROS", diagnostico="ACV")
+        self.ok = crear_paciente(rut="333333333", categoria="LUMBAGOS", diagnostico="LUMBAGO")
+        self.incoherente = crear_paciente(rut="444444444", categoria="LUMBAGOS", diagnostico="HOMBRO DOLOROSO")
+        self.desconocido = crear_paciente(rut="555555555", edad=70, categoria="MAS65", diagnostico="ZZZ RARO")
+        self.vacio = crear_paciente(rut="666666666", edad=70, categoria="MAS65", diagnostico="")
+
+    def correr(self, *args):
+        salida = StringIO()
+        call_command("recalcular_categorias", *args, stdout=salida)
+        return salida.getvalue()
+
+    def categoria(self, paciente):
+        paciente.refresh_from_db()
+        return paciente.categoria
+
+    def test_mayor_65_pasa_a_su_categoria_clinica(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(self.categoria(self.mayor), "LUMBAGOS")
+
+    def test_acv_pasa_de_otros_neuros_a_neuro_prioritarios(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(self.categoria(self.acv), "NEURO_PRIORITARIOS")
+
+    def test_no_cambia_una_categoria_clinica_coherente(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(self.categoria(self.ok), "LUMBAGOS")
+
+    def test_incoherente_solo_se_lista(self):
+        salida = self.correr()
+        self.assertEqual(self.categoria(self.incoherente), "LUMBAGOS")
+        linea = next(l for l in salida.splitlines() if "no coincide con su diagnóstico" in l)
+        self.assertIn(str(self.incoherente.id), linea)
+        self.assertNotIn(str(self.ok.id) + ",", linea)
+
+    def test_diagnostico_desconocido_va_a_otros_neuros_y_se_lista(self):
+        salida = self.correr()
+        self.assertIn("ZZZ RARO", salida)
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(self.categoria(self.desconocido), "OTROS_NEUROS")
+
+    def test_sin_diagnostico_queda_no_categorizado(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(self.categoria(self.vacio), "BORRADOR")
+
+    def test_simulacion_no_escribe(self):
+        salida = self.correr()
+        self.assertEqual(self.categoria(self.mayor), "MAS65")
+        self.assertEqual(self.categoria(self.acv), "OTROS_NEUROS")
+        self.assertEqual(MovimientoPaciente.objects.count(), 0)
+        self.assertIn("Pacientes que cambian: 4", salida)
+
+    def test_aplicar_sin_respaldo_falla_sin_escribir(self):
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar")
+        self.assertEqual(self.categoria(self.mayor), "MAS65")
+
+    def test_respaldo_dentro_del_repositorio_se_rechaza(self):
+        dentro = str(Path(__file__).resolve().parent / "respaldo_no.csv")
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar", "--respaldo", dentro)
+        self.assertFalse(Path(dentro).exists())
+        self.assertEqual(self.categoria(self.mayor), "MAS65")
+
+    def test_respaldo_existente_no_se_sobrescribe(self):
+        Path(self.respaldo).write_text("no tocar", encoding="utf-8")
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(Path(self.respaldo).read_text(encoding="utf-8"), "no tocar")
+        self.assertEqual(self.categoria(self.mayor), "MAS65")
+
+    def test_aplicar_cambia_respalda_y_deja_movimiento(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        with open(self.respaldo, encoding="utf-8", newline="") as f:
+            filas = list(csv.DictReader(f))
+        previa = {fila["id"]: fila["categoria_previa"] for fila in filas}
+        self.assertEqual(previa[str(self.mayor.id)], "MAS65")
+        self.assertNotIn(str(self.ok.id), previa)
+        movimiento = MovimientoPaciente.objects.get(paciente=self.mayor)
+        self.assertIn("Categoría recalculada: MAS65 → LUMBAGOS", movimiento.notas)
+        self.assertEqual(movimiento.estado_anterior, movimiento.estado_nuevo)
+
+    def test_segunda_ejecucion_no_cambia_nada(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        movimientos = MovimientoPaciente.objects.count()
+        salida = self.correr("--aplicar", "--respaldo", str(Path(self.carpeta) / "respaldo2.csv"))
+        self.assertIn("Pacientes que cambian: 0", salida)
+        self.assertEqual(MovimientoPaciente.objects.count(), movimientos)
+
+    def test_revisar_escribe_las_lineas_a_revisar(self):
+        revisar = str(Path(self.carpeta) / "revisar.csv")
+        self.correr("--revisar", revisar)
+        with open(revisar, encoding="utf-8", newline="") as f:
+            filas = list(csv.DictReader(f))
+        lineas = {fila["diagnostico_linea"]: (fila["categoria_propuesta"], fila["fuente"]) for fila in filas}
+        self.assertEqual(lineas["ZZZ RARO"], ("OTROS_NEUROS", "POR_DEFECTO"))
+        self.assertNotIn("LUMBAGO", lineas)
