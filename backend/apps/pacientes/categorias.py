@@ -118,3 +118,43 @@ def categorias_reconocidas(diagnostico: str, catalogo: dict[str, str] | None = N
         if clasificacion.fuente in FUENTES_RECONOCIDAS and clasificacion.categoria not in categorias:
             categorias.append(clasificacion.categoria)
     return categorias
+
+
+def leer_tabla_categorias(ruta: str) -> dict[str, str]:
+    """Lee la hoja `CATEGORÍAS` de la planilla: `{diagnóstico normalizado: categoría}`.
+
+    Las columnas son `DIAGNÓSTICO` y `HOJA DESTINO` (la hoja destino se traduce con
+    `HOJA_A_CATEGORIA`). Una hoja destino desconocida o la falta de la hoja abortan.
+    """
+    from django.core.management.base import CommandError
+    from openpyxl import load_workbook
+
+    libro = load_workbook(ruta, read_only=True, data_only=True)
+    try:
+        hoja = next((h for h in libro.worksheets if normalizar_diagnostico(h.title).startswith("CATEGOR")), None)
+        if hoja is None:
+            raise CommandError("El archivo no tiene una hoja CATEGORÍAS.")
+        filas = hoja.iter_rows(values_only=True)
+        encabezado = [normalizar_diagnostico(celda) for celda in next(filas, ())]
+        try:
+            col_diagnostico = encabezado.index("DIAGNOSTICO")
+            col_destino = encabezado.index("HOJA DESTINO")
+        except ValueError:
+            raise CommandError("La hoja CATEGORÍAS debe tener las columnas DIAGNÓSTICO y HOJA DESTINO.") from None
+        tabla: dict[str, str] = {}
+        desconocidas: set[str] = set()
+        for fila in filas:
+            diagnostico = normalizar_diagnostico(fila[col_diagnostico] if len(fila) > col_diagnostico else "")
+            destino = normalizar_diagnostico(fila[col_destino] if len(fila) > col_destino else "")
+            if not diagnostico or not destino:
+                continue
+            categoria = HOJA_A_CATEGORIA.get(destino)
+            if categoria is None:
+                desconocidas.add(destino)
+                continue
+            tabla[diagnostico] = categoria
+    finally:
+        libro.close()
+    if desconocidas:
+        raise CommandError("Hoja destino desconocida en la tabla: " + ", ".join(sorted(desconocidas)))
+    return tabla

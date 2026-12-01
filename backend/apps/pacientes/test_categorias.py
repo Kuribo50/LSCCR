@@ -111,3 +111,92 @@ class ClasificacionTests(TestCase):
     def test_cargar_catalogo_normaliza_las_claves(self):
         DiagnosticoCatalogo.objects.create(diagnostico="Síndrome doloroso", categoria="SDNT")
         self.assertEqual(cargar_catalogo(), {"SINDROME DOLOROSO": "SDNT"})
+
+
+import shutil
+import tempfile
+from io import StringIO
+from pathlib import Path
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from openpyxl import Workbook
+
+from apps.pacientes.categorias import leer_tabla_categorias
+
+FILAS_TABLA = [
+    ("CERVICALGIA", "OTROS NEUROMUSCULARES"),
+    ("ACV", "NEURO PRIORITARIOS"),
+    ("Lumbago", "LUMBAGOS"),
+]
+
+
+def crear_planilla(directorio, filas, titulo="CATEGORÍAS"):
+    libro = Workbook()
+    libro.active.title = "LE ACTUAL"
+    libro.active.append(["ID"])
+    hoja = libro.create_sheet(titulo)
+    hoja.append(["DIAGNÓSTICO", "HOJA DESTINO", "", "NOTAS"])
+    for diagnostico, destino in filas:
+        hoja.append([diagnostico, destino])
+    ruta = Path(directorio) / "planilla.xlsx"
+    libro.save(ruta)
+    return str(ruta)
+
+
+class SembrarCatalogoTests(TestCase):
+    def setUp(self):
+        self.carpeta = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.carpeta, ignore_errors=True)
+        self.planilla = crear_planilla(self.carpeta, FILAS_TABLA)
+
+    def correr(self, *args):
+        salida = StringIO()
+        call_command("sembrar_catalogo_categorias", self.planilla, *args, stdout=salida)
+        return salida.getvalue()
+
+    def test_leer_tabla(self):
+        self.assertEqual(
+            leer_tabla_categorias(self.planilla),
+            {"CERVICALGIA": "OTROS_NEUROS", "ACV": "NEURO_PRIORITARIOS", "LUMBAGO": "LUMBAGOS"},
+        )
+
+    def test_simulacion_no_escribe(self):
+        salida = self.correr()
+        self.assertEqual(DiagnosticoCatalogo.objects.count(), 0)
+        self.assertIn("crearía 3", salida)
+
+    def test_aplicar_crea_y_es_idempotente(self):
+        self.correr("--aplicar")
+        self.assertEqual(
+            set(DiagnosticoCatalogo.objects.values_list("diagnostico", "categoria")),
+            {("CERVICALGIA", "OTROS_NEUROS"), ("ACV", "NEURO_PRIORITARIOS"), ("LUMBAGO", "LUMBAGOS")},
+        )
+        salida = self.correr("--aplicar")
+        self.assertEqual(DiagnosticoCatalogo.objects.count(), 3)
+        self.assertIn("crearía 0", salida)
+
+    def test_aplicar_actualiza_una_fila_existente(self):
+        DiagnosticoCatalogo.objects.create(diagnostico="Acv", categoria="OTROS_NEUROS")
+        self.correr("--aplicar")
+        self.assertEqual(DiagnosticoCatalogo.objects.count(), 3)
+        self.assertEqual(DiagnosticoCatalogo.objects.get(diagnostico="ACV").categoria, "NEURO_PRIORITARIOS")
+
+    def test_filas_fuera_de_la_tabla_solo_se_borran_con_reemplazar_demo(self):
+        DiagnosticoCatalogo.objects.create(diagnostico="PARKINSON", categoria="SDT")
+        self.correr("--aplicar")
+        self.assertEqual(DiagnosticoCatalogo.objects.count(), 4)
+        self.correr("--aplicar", "--reemplazar-demo")
+        self.assertEqual(DiagnosticoCatalogo.objects.count(), 3)
+        self.assertFalse(DiagnosticoCatalogo.objects.filter(diagnostico="PARKINSON").exists())
+
+    def test_hoja_destino_desconocida_falla_sin_escribir(self):
+        self.planilla = crear_planilla(self.carpeta, FILAS_TABLA + [("RARO", "HOJA INVENTADA")])
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar")
+        self.assertEqual(DiagnosticoCatalogo.objects.count(), 0)
+
+    def test_sin_hoja_categorias_falla(self):
+        self.planilla = crear_planilla(self.carpeta, FILAS_TABLA, titulo="OTRA")
+        with self.assertRaises(CommandError):
+            self.correr()
