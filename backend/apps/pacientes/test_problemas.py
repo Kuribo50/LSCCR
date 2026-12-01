@@ -163,3 +163,85 @@ class ServiciosProblemaTests(TestCase):
         services.cerrar_problema(problema, self.kine, "Listo")
         paciente.refresh_from_db()
         self.assertEqual(paciente.estado, Paciente.Estado.INGRESADO)
+
+
+from rest_framework.test import APITestCase
+
+
+class ProblemasApiTests(APITestCase):
+    URL = "/api/problemas-paciente/"
+
+    def setUp(self):
+        self.kine = crear_kine()
+        self.otro = crear_kine(rut="33333333-3", nombre="Kine Dos")
+        self.encargado = crear_kine(rut="44444444-4", nombre="Encargado", es_encargado=True)
+        self.admin = Usuario.objects.create_user(
+            rut="55555555-5", password="testpass", nombre="Admin", rol=Usuario.Rol.ADMIN
+        )
+        self.medico = Usuario.objects.create_user(
+            rut="66666666-6", password="testpass", nombre="Medico", rol=Usuario.Rol.MEDICO
+        )
+        self.paciente = crear_paciente()
+
+    def test_lista_filtra_por_estado_y_por_paciente(self):
+        por_tomar = crear_problema(self.paciente, estado="POR_TOMAR")
+        crear_problema(self.paciente)  # por confirmar
+        otro_paciente = crear_paciente(rut="999999999", nombre="OTRO")
+        crear_problema(otro_paciente, estado="POR_TOMAR")
+        self.client.force_authenticate(self.kine)
+
+        r = self.client.get(self.URL, {"estado": "POR_TOMAR", "paciente": self.paciente.id})
+
+        self.assertEqual(r.status_code, 200)
+        datos = r.data["results"] if isinstance(r.data, dict) else r.data
+        self.assertEqual([d["id"] for d in datos], [por_tomar.id])
+        self.assertEqual(datos[0]["paciente_nombre"], "PACIENTE PRUEBA")
+        self.assertIn("dias_espera", datos[0])
+
+    def test_medico_no_puede_listar(self):
+        self.client.force_authenticate(self.medico)
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+    def test_kine_confirma_y_medico_no(self):
+        problema = crear_problema(self.paciente)
+        self.client.force_authenticate(self.medico)
+        self.assertEqual(self.client.post(f"{self.URL}{problema.id}/confirmar/").status_code, 403)
+        self.client.force_authenticate(self.kine)
+        r = self.client.post(f"{self.URL}{problema.id}/confirmar/", {"categoria": "SDT"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["estado"], "POR_TOMAR")
+        self.assertEqual(r.data["categoria"], "SDT")
+
+    def test_tomar_solo_kine_y_no_dos_veces(self):
+        problema = crear_problema(self.paciente, estado="POR_TOMAR")
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(f"{self.URL}{problema.id}/tomar/").status_code, 403)
+        self.client.force_authenticate(self.kine)
+        r = self.client.post(f"{self.URL}{problema.id}/tomar/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["kine_asignado"], self.kine.id)
+        self.client.force_authenticate(self.otro)
+        self.assertEqual(self.client.post(f"{self.URL}{problema.id}/tomar/").status_code, 400)
+        problema.refresh_from_db()
+        self.assertEqual(problema.kine_asignado, self.kine)
+
+    def test_cerrar_lo_hace_el_responsable_el_encargado_o_admin(self):
+        problema = crear_problema(self.paciente, estado="EN_ATENCION", kine_asignado=self.kine)
+        cuerpo = {"notas": "Listo"}
+        self.client.force_authenticate(self.otro)
+        self.assertEqual(self.client.post(f"{self.URL}{problema.id}/cerrar/", cuerpo, format="json").status_code, 403)
+        self.client.force_authenticate(self.kine)
+        self.assertEqual(self.client.post(f"{self.URL}{problema.id}/cerrar/", cuerpo, format="json").status_code, 200)
+        otro_problema = crear_problema(self.paciente, estado="EN_ATENCION", kine_asignado=self.kine)
+        self.client.force_authenticate(self.encargado)
+        self.assertEqual(
+            self.client.post(f"{self.URL}{otro_problema.id}/cerrar/", cuerpo, format="json").status_code, 200
+        )
+
+    def test_descartar_sin_notas_da_400(self):
+        problema = crear_problema(self.paciente)
+        self.client.force_authenticate(self.kine)
+        self.assertEqual(self.client.post(f"{self.URL}{problema.id}/descartar/", {}, format="json").status_code, 400)
+        r = self.client.post(f"{self.URL}{problema.id}/descartar/", {"notas": "Repetido"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["estado"], "CERRADO")

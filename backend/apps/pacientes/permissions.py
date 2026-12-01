@@ -117,3 +117,34 @@ class PuedeGestionarObservacion(BasePermission):
         if request.method in ("GET", "HEAD", "OPTIONS"):
             return True
         return puede_editar_observacion(request.user, obj)
+
+
+class PuedeConfirmarProblema(BasePermission):
+    """Confirmar o descartar un problema nuevo: KINE o ADMIN (el MEDICO no)."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.rol in {Usuario.Rol.KINE, Usuario.Rol.ADMIN})
+
+
+class PuedeTomarProblema(BasePermission):
+    """Tomar un problema desde la lista de espera: solo KINE, igual que `asignar`."""
+
+    def has_permission(self, request, view):
+        user = request.user
+        return bool(user and user.is_authenticated and user.rol == Usuario.Rol.KINE)
+
+
+class PuedeCerrarProblema(BasePermission):
+    """Cerrar un problema: su responsable, un KINE encargado o ADMIN."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+    def has_object_permission(self, request, view, obj):
+        user = request.user
+        if user.rol == Usuario.Rol.ADMIN:
+            return True
+        if user.rol != Usuario.Rol.KINE:
+            return False
+        return obj.kine_asignado_id == user.id or bool(user.es_encargado)
