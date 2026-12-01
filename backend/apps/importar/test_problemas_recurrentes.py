@@ -135,3 +135,66 @@ class ProblemasRecurrentesTests(APITestCase):
         self.importar([fila("Hombro doloroso")])
         paciente.refresh_from_db()
         self.assertEqual(paciente.n_meses_espera, 2)
+
+
+class ReversionProblemasTests(APITestCase):
+    """Revertir una carga borra los problemas que creó, si nadie los tocó."""
+
+    def setUp(self):
+        self.media_root = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=self.media_root)
+        self.override.enable()
+        self.medico = Usuario.objects.create_user(rut="99999999-9", password="x", nombre="Medico", rol=Usuario.Rol.MEDICO)
+        self.admin = Usuario.objects.create_user(rut="44444444-4", password="x", nombre="Admin", rol=Usuario.Rol.ADMIN)
+        self.existente = Paciente.objects.create(
+            rut="111111111", nombre="Paciente Previo", edad=50, diagnostico="Lumbago",
+            categoria=Paciente.Categoria.LUMBAGOS, prioridad=Paciente.Prioridad.ALTA,
+            fecha_derivacion=date(2025, 6, 2),
+        )
+        self.client.force_authenticate(self.medico)
+
+    def tearDown(self):
+        self.override.disable()
+        shutil.rmtree(self.media_root, ignore_errors=True)
+        super().tearDown()
+
+    def cargar(self):
+        archivo = SimpleUploadedFile(
+            "deriv.xlsx",
+            excel_derivaciones([fila("Hombro doloroso", rut="11111111-1", nombre="Paciente Previo", dia=3)]),
+            content_type=EXCEL_CONTENT_TYPE,
+        )
+        respuesta = self.client.post(
+            "/api/importar/derivaciones/", {"archivo": archivo, "mes": 7, "anio": 2025}, format="multipart"
+        )
+        self.assertEqual(respuesta.status_code, status.HTTP_201_CREATED)
+        return respuesta.data["importaciones"][0]["id"]
+
+    def revertir(self, corte_id):
+        return self.client.delete(f"/api/importar/historial/corte/{corte_id}/")
+
+    def test_revertir_borra_problemas_sin_tocar_y_no_toca_el_diagnostico(self):
+        movimientos_antes = MovimientoPaciente.objects.count()
+        corte_id = self.cargar()
+        self.assertEqual(ProblemaPaciente.objects.count(), 1)
+
+        respuesta = self.revertir(corte_id)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_200_OK)
+        self.assertEqual(respuesta.data["problemas_eliminados"], 1)
+        self.assertEqual(ProblemaPaciente.objects.count(), 0)
+        self.existente.refresh_from_db()
+        self.assertEqual(self.existente.diagnostico, "Lumbago")
+        self.assertEqual(MovimientoPaciente.objects.count(), movimientos_antes)
+
+    def test_revertir_se_bloquea_si_un_problema_fue_confirmado(self):
+        from apps.pacientes import services
+
+        corte_id = self.cargar()
+        services.confirmar_problema(ProblemaPaciente.objects.get(), self.admin)
+
+        respuesta = self.revertir(corte_id)
+
+        self.assertEqual(respuesta.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(ProblemaPaciente.objects.count(), 1)
+        self.assertTrue(ImportacionMensual.objects.filter(id=corte_id).exists())

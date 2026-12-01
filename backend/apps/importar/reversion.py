@@ -25,6 +25,7 @@ from apps.pacientes.models import (
     LlamadoPaciente,
     MovimientoPaciente,
     ObservacionPaciente,
+    ProblemaPaciente,
     Paciente,
     RegistroAgendaPaciente,
 )
@@ -101,6 +102,17 @@ def revertir_carga(importacion: ImportacionMensual, usuario) -> dict:
                 raise PermissionDenied(estado["motivo_no_revertible"])
             raise ValidationError({"detail": estado["motivo_no_revertible"]})
 
+    problemas = ProblemaPaciente.objects.filter(importacion_origen__in=cortes)
+    if problemas.exclude(estado=ProblemaPaciente.Estado.POR_CONFIRMAR).exists():
+        raise ValidationError(
+            {
+                "detail": (
+                    "Algún problema de esta carga ya fue confirmado, tomado o cerrado; "
+                    "no se puede revertir."
+                )
+            }
+        )
+
     creados = Paciente.objects.filter(importacion_origen__in=cortes)
     ids_creados = list(creados.values_list("id", flat=True))
     con_gestion = (
@@ -141,6 +153,9 @@ def revertir_carga(importacion: ImportacionMensual, usuario) -> dict:
     if movimientos:
         MovimientoPaciente.objects.filter(id__in=movimientos).delete()
 
+    problemas_eliminados = problemas.count()
+    problemas.delete()
+
     pacientes_eliminados = creados.count()
     creados.delete()
 
@@ -152,6 +167,7 @@ def revertir_carga(importacion: ImportacionMensual, usuario) -> dict:
     return {
         "cortes_revertidos": len(cortes),
         "pacientes_eliminados": pacientes_eliminados,
+        "problemas_eliminados": problemas_eliminados,
         "recurrentes_restaurados": len(recurrentes),
         "diagnosticos_restaurados": len(efectos.get("diagnosticos", [])),
         "telefonos_restaurados": len(efectos.get("telefonos", [])),
