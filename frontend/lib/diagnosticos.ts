@@ -1,5 +1,5 @@
 import { accionesDisponibles, type AccionProblema } from "@/lib/problemas";
-import type { EstadoProblema, LineaDiagnostico, Rol, TipoIngreso } from "@/lib/types";
+import type { EstadoProblema, LineaDiagnostico, Paciente, Rol, TipoIngreso } from "@/lib/types";
 
 export const ETIQUETA_TIPO_INGRESO: Record<TipoIngreso, string> = {
   INGRESO: "Ingreso",
@@ -14,17 +14,35 @@ export function fechaDDMMAAAA(iso: string | null | undefined): string | null {
   return anio && mes && dia ? `${dia}-${mes}-${anio}` : null;
 }
 
-const ESTADOS_SIN_INGRESAR = new Set(["PENDIENTE", "RESCATE", "POR_CONFIRMAR", "POR_TOMAR"]);
-
 /** "Derivado … · Ingresado … · Egresado …": lo que no existe se dice, no se inventa. */
 export function resumenFechas(linea: LineaDiagnostico): string {
   const partes = [`Derivado ${fechaDDMMAAAA(linea.fecha_derivacion) ?? "sin dato"}`];
   const ingreso = fechaDDMMAAAA(linea.fecha_ingreso);
   if (ingreso) partes.push(`Ingresado ${ingreso}`);
-  else partes.push(ESTADOS_SIN_INGRESAR.has(linea.estado) ? "sin ingresar" : "Ingresado sin dato");
+  else partes.push(linea.ingreso ? "Ingresado sin dato" : "sin ingresar");
   const egreso = fechaDDMMAAAA(linea.fecha_egreso);
-  if (egreso) partes.push(`Egresado ${egreso}`);
+  if (egreso) {
+    // Un problema que se cerró sin haberse tomado fue descartado, no egresado.
+    const descartado = linea.tipo === "OTRA_DERIVACION" && !linea.ingreso && linea.estado === "CERRADO";
+    partes.push(`${descartado ? "Descartado" : "Egresado"} ${egreso}`);
+  }
   return partes.join(" · ");
+}
+
+/**
+ * Cambia cuando cambia algo del paciente que modifica sus líneas (estado, diagnóstico, responsable,
+ * ingreso): el componente recarga la lista al cambiar este valor.
+ */
+export function versionDiagnosticos(
+  paciente: Pick<Paciente, "estado" | "fecha_cambio_estado" | "diagnostico" | "kine_asignado" | "fecha_ingreso">,
+): string {
+  return [
+    paciente.estado,
+    paciente.fecha_cambio_estado ?? "",
+    paciente.diagnostico,
+    paciente.kine_asignado ?? "",
+    paciente.fecha_ingreso ?? "",
+  ].join("|");
 }
 
 /** Acciones sobre una línea: solo las de "Otra derivación" (con problema asociado) tienen. */

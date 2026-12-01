@@ -35,10 +35,13 @@ const CAMPO =
 export default function DiagnosticosPaciente({
   pacienteId,
   usuario,
+  version,
   onCambio,
 }: {
   pacienteId: number;
   usuario: Usuario;
+  /** Cambia cuando cambia el paciente (ver `versionDiagnosticos`): la lista se vuelve a cargar. */
+  version?: string;
   /** Se llama tras cada acción (para refrescar el resumen del paciente). */
   onCambio?: () => void;
 }) {
@@ -58,7 +61,9 @@ export default function DiagnosticosPaciente({
     } catch {
       setFalloCarga(true);
     }
-  }, [pacienteId]);
+    // `version` fuerza una carga nueva cuando el paciente cambia de estado o se edita.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pacienteId, version]);
 
   useCargaAlMontar(traer);
 
@@ -141,6 +146,9 @@ export default function DiagnosticosPaciente({
               <p className="mt-1 text-[12px] text-slate-500 dark:text-ink-black-300">
                 {resumenFechas(linea)} · {linea.responsable || "sin responsable"}
               </p>
+              {linea.notas_cierre && (
+                <p className="mt-0.5 break-words text-[12px] text-slate-500 dark:text-ink-black-300">{linea.notas_cierre}</p>
+              )}
 
               {acciones.length > 0 && !abierto && (
                 <div className="mt-2 flex flex-wrap gap-2">

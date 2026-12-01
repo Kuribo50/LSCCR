@@ -43,6 +43,7 @@ def problema(**extra):
         fecha_cierre=None,
         estado="POR_TOMAR",
         kine_asignado=None,
+        notas_cierre="",
     )
     datos.update(extra)
     return NS(**datos)
@@ -107,8 +108,8 @@ class ConstruirIngresosTests(SimpleTestCase):
         self.assertTrue(reingreso["vigente"])
         self.assertIsNone(reingreso["fecha_ingreso"])
         self.assertFalse(ingreso["vigente"])
-        # Con reingresos, la derivación original ya no es confiable: se usa la fecha de alta en el sistema.
-        self.assertEqual(ingreso["fecha_derivacion"], date(2026, 1, 20))
+        # Un reingreso por cambiar de estado no toca la derivación: la primera línea la conserva.
+        self.assertEqual(ingreso["fecha_derivacion"], date(2026, 2, 5))
 
     def test_dos_reingresos_dan_una_linea_por_ciclo(self):
         movs = [
@@ -248,3 +249,66 @@ class DiagnosticosEndpointTests(APITestCase):
 
     def test_paciente_inexistente_da_404(self):
         self.assertEqual(self.client.get(self.url(999999)).status_code, 404)
+
+
+class ConstruirIngresosCorreccionesTests(SimpleTestCase):
+    """Correcciones de la revisión final: fechas que no se inventan y datos que faltaban."""
+
+    CICLO = [
+        mov(1, date(2026, 3, 1), "PENDIENTE", "INGRESADO", SEBA),
+        mov(2, date(2026, 6, 1), "INGRESADO", "ALTA_MEDICA"),
+        mov(3, date(2026, 9, 1), "ALTA_MEDICA", "PENDIENTE"),
+    ]
+
+    def test_la_fecha_de_ingreso_del_paciente_no_se_atribuye_a_un_ciclo_sin_ingreso(self):
+        movs = [
+            mov(1, date(2026, 6, 1), "PENDIENTE", "EGRESO_ADMINISTRATIVO"),
+            mov(2, date(2026, 9, 1), "EGRESO_ADMINISTRATIVO", "PENDIENTE"),
+            mov(3, date(2026, 9, 10), "PENDIENTE", "INGRESADO", SEBA),
+        ]
+        p = paciente(estado="INGRESADO", fecha_ingreso=date(2026, 9, 10), kine_asignado=SEBA)
+        reingreso, ingreso = construir_ingresos(p, movs, [])
+        self.assertEqual(reingreso["fecha_ingreso"], date(2026, 9, 10))
+        self.assertTrue(reingreso["ingreso"])
+        self.assertIsNone(ingreso["fecha_ingreso"])
+        self.assertFalse(ingreso["ingreso"])
+        self.assertEqual(ingreso["fecha_egreso"], date(2026, 6, 1))
+
+    def test_reingreso_por_cambiar_estado_conserva_la_derivacion_original(self):
+        reingreso, ingreso = construir_ingresos(paciente(), self.CICLO, [])
+        self.assertEqual(ingreso["fecha_derivacion"], date(2026, 2, 5))
+        self.assertEqual(reingreso["fecha_derivacion"], date(2026, 9, 1))
+
+    def test_volver_a_lista_deja_la_nueva_derivacion_en_el_reingreso(self):
+        # "Volver a lista" sobrescribe la derivación del paciente con la de la nueva derivación.
+        reingreso, ingreso = construir_ingresos(paciente(fecha_derivacion=date(2026, 8, 20)), self.CICLO, [])
+        self.assertEqual(reingreso["fecha_derivacion"], date(2026, 8, 20))
+        # La derivación original ya no se conoce: la primera línea cae a la fecha de alta en el sistema.
+        self.assertEqual(ingreso["fecha_derivacion"], date(2026, 1, 20))
+
+    def test_indicador_de_ingreso_en_los_ciclos(self):
+        con = construir_ingresos(paciente(estado="ALTA_MEDICA"), self.CICLO[:2], [])[0]
+        self.assertTrue(con["ingreso"])
+        sin = construir_ingresos(
+            paciente(estado="EGRESO_ADMINISTRATIVO"), [mov(1, date(2026, 6, 1), "PENDIENTE", "EGRESO_ADMINISTRATIVO")], []
+        )[0]
+        self.assertFalse(sin["ingreso"])
+        legado = construir_ingresos(paciente(estado="INGRESADO"), [], [])[0]
+        self.assertTrue(legado["ingreso"])
+        self.assertIsNone(legado["fecha_ingreso"])
+        self.assertFalse(construir_ingresos(paciente(), [], [])[0]["ingreso"])
+
+    def test_indicador_de_ingreso_en_los_problemas(self):
+        def linea(**extra):
+            return next(l for l in construir_ingresos(paciente(), [], [problema(**extra)]) if l["problema_id"])
+
+        self.assertFalse(linea(estado="POR_TOMAR")["ingreso"])
+        self.assertTrue(linea(estado="EN_ATENCION", kine_asignado=MANE)["ingreso"])
+        self.assertFalse(linea(estado="CERRADO")["ingreso"])  # descartado sin tomar
+        self.assertTrue(linea(estado="CERRADO", kine_asignado=MANE)["ingreso"])
+
+    def test_la_nota_de_cierre_viaja_en_las_otras_derivaciones(self):
+        cerrado = problema(estado="CERRADO", fecha_cierre=dt(2026, 12, 5), notas_cierre="Se atiende en otro centro")
+        lineas = construir_ingresos(paciente(), [], [cerrado])
+        self.assertEqual(next(l for l in lineas if l["problema_id"])["notas_cierre"], "Se atiende en otro centro")
+        self.assertEqual(next(l for l in lineas if l["tipo"] == "INGRESO")["notas_cierre"], "")

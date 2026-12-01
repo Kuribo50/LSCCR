@@ -24,6 +24,7 @@ import RegistrarContactoModal from '@/components/RegistrarContactoModal'
 import ProximaAtencionModal from '@/components/ProximaAtencionModal'
 import { TIPOS_OBSERVACION } from '@/components/ObservacionesPaciente'
 import DiagnosticosPaciente from '@/components/DiagnosticosPaciente'
+import { versionDiagnosticos } from '@/lib/diagnosticos'
 import BadgeEstado from '@/components/BadgeEstado'
 import BadgePrioridad from '@/components/BadgePrioridad'
 import BadgeRiesgo from '@/components/BadgeRiesgo'
@@ -231,7 +232,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
             <ResumenSeguimiento eventos={perfil.historia} derivaciones={perfil.derivaciones} />
             {user.rol !== 'MEDICO' && (
               <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-ink-black-600 dark:bg-ink-black-800">
-                <DiagnosticosPaciente pacienteId={actual.id} usuario={user} onCambio={refrescar} />
+                <DiagnosticosPaciente pacienteId={actual.id} usuario={user} version={versionDiagnosticos(actual)} onCambio={refrescar} />
               </section>
             )}
           <HistoriaTimeline

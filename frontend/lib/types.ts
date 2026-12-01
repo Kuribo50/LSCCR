@@ -1014,11 +1014,15 @@ export interface LineaDiagnostico {
   fecha_derivacion: string | null;
   fecha_ingreso: string | null;
   fecha_egreso: string | null;
+  /** Si hubo paso a Ingresado (o el problema se tomó), aunque no se sepa cuándo. */
+  ingreso: boolean;
   responsable: string;
   responsable_id: number | null;
   vigente: boolean;
   estado: string;
   estado_label: string;
+  /** Nota con que se cerró o descartó un problema (vacía en ingresos y reingresos). */
+  notas_cierre: string;
   /** Solo en "Otra derivación": id del problema para confirmar, tomar o cerrar. */
   problema_id: number | null;
 }

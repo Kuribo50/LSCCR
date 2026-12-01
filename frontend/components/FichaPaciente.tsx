@@ -57,6 +57,7 @@ import { puedeCorregirDatos } from "@/lib/roles";
 import { AlertaPanel } from "./AlertaChip";
 import ObservacionesPaciente from "./ObservacionesPaciente";
 import DiagnosticosPaciente from "./DiagnosticosPaciente";
+import { versionDiagnosticos } from "@/lib/diagnosticos";
 
 const MotionOverlay = motion.create(ModalOverlay);
 const MotionDialog = motion.create(Dialog);
@@ -541,7 +542,7 @@ export default function FichaPaciente({
               {usuario.rol === "MEDICO" ? (
                 <Dato label="Diagnóstico" full destacado value={paciente.diagnostico} />
               ) : (
-                <DiagnosticosPaciente pacienteId={paciente.id} usuario={usuario} />
+                <DiagnosticosPaciente pacienteId={paciente.id} usuario={usuario} version={versionDiagnosticos(paciente)} />
               )}
               <dl className="mt-4 grid grid-cols-1 gap-x-8 gap-y-4 border-t border-slate-100 pt-4 dark:border-ink-black-700 sm:grid-cols-2 xl:grid-cols-3">
                 <Dato label="Teléfono" value={paciente.telefono} />

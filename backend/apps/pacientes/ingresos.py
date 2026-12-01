@@ -75,23 +75,43 @@ def construir_ingresos(paciente, movimientos, problemas) -> list[dict]:
 
     ciclos = _ciclos(movimientos)
     entradas: list[tuple] = []  # (fecha de derivación, secuencia, línea)
+    egreso_anterior = None
 
     for secuencia, ciclo in enumerate(ciclos):
         es_primero = secuencia == 0
         es_ultimo = secuencia == len(ciclos) - 1
         vigente = es_ultimo and not en_estado_final
+        fecha_paciente = paciente.fecha_derivacion
 
+        # La derivación del paciente solo es la de un ciclo si cae dentro de él: "Volver a lista" la
+        # sobrescribe con la de la nueva derivación, pero un reingreso por cambiar de estado no la toca.
         if es_primero:
-            # Con reingresos, "Volver a lista" ya sobrescribió la derivación del paciente.
-            derivacion = paciente.fecha_derivacion if len(ciclos) == 1 else _dia(paciente.creado_en)
+            sobrescrita = (
+                len(ciclos) > 1 and ciclo["egreso"] is not None and fecha_paciente and fecha_paciente > ciclo["egreso"]
+            )
+            derivacion = _dia(paciente.creado_en) if sobrescrita else fecha_paciente
         else:
             derivacion = ciclo["inicio"]
-        ingreso = paciente.fecha_ingreso if es_primero and paciente.fecha_ingreso else ciclo["ingreso"]
+            if es_ultimo and egreso_anterior and fecha_paciente and fecha_paciente >= egreso_anterior:
+                derivacion = fecha_paciente
+
+        # `fecha_ingreso` del paciente solo se escribe la primera vez que se ingresa: no es de ningún
+        # ciclo posterior, y en uno anterior solo vale si cae antes de su egreso.
+        if not es_primero:
+            ingreso = ciclo["ingreso"]
+        elif len(ciclos) == 1:
+            ingreso = paciente.fecha_ingreso or ciclo["ingreso"]
+        else:
+            propia = paciente.fecha_ingreso
+            ingreso = ciclo["ingreso"] or (
+                propia if propia and ciclo["egreso"] is not None and propia <= ciclo["egreso"] else None
+            )
         egreso = ciclo["egreso"]
         if es_ultimo and egreso is None and en_estado_final:
             egreso = paciente.fecha_egreso
         responsable, responsable_id = _persona(paciente.kine_asignado if vigente else ciclo["ingresado_por"])
         estado = paciente.estado if vigente else (ciclo["estado_cierre"] or paciente.estado)
+        egreso_anterior = ciclo["egreso"]
 
         entradas.append((derivacion, secuencia, {
             "tipo": INGRESO if es_primero else REINGRESO,
@@ -101,11 +121,14 @@ def construir_ingresos(paciente, movimientos, problemas) -> list[dict]:
             "fecha_derivacion": derivacion,
             "fecha_ingreso": ingreso,
             "fecha_egreso": egreso,
+            # Ingresó aunque no se sepa cuándo (paciente ingresado sin movimientos ni fecha).
+            "ingreso": ingreso is not None or (vigente and paciente.estado == Paciente.Estado.INGRESADO),
             "responsable": responsable,
             "responsable_id": responsable_id,
             "vigente": vigente,
             "estado": estado,
             "estado_label": estados.get(estado, estado),
+            "notas_cierre": "",
             "problema_id": None,
         }))
 
@@ -119,11 +142,18 @@ def construir_ingresos(paciente, movimientos, problemas) -> list[dict]:
             "fecha_derivacion": problema.fecha_derivacion,
             "fecha_ingreso": _dia(problema.fecha_toma),
             "fecha_egreso": _dia(problema.fecha_cierre),
+            # Un problema descartado sin tomar nunca ingresó; uno atendido y cerrado sí.
+            "ingreso": (
+                problema.fecha_toma is not None
+                or problema.estado == ProblemaPaciente.Estado.EN_ATENCION
+                or (problema.estado == ProblemaPaciente.Estado.CERRADO and problema.kine_asignado is not None)
+            ),
             "responsable": responsable,
             "responsable_id": responsable_id,
             "vigente": problema.estado != ProblemaPaciente.Estado.CERRADO,
             "estado": problema.estado,
             "estado_label": estados_problema.get(problema.estado, problema.estado),
+            "notas_cierre": problema.notas_cierre or "",
             "problema_id": problema.id,
         }))
 
