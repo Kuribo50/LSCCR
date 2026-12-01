@@ -6,6 +6,7 @@ import uuid
 from django.utils import timezone
 from openpyxl import load_workbook
 
+from apps.pacientes.categorias import FUENTES_RECONOCIDAS, cargar_catalogo, clasificar_diagnostico
 from apps.pacientes.models import Paciente
 from apps.pacientes.services import categoria_por_diagnostico, prioridad_normalizada
 from apps.pacientes.telefonos import normalizar_telefono
@@ -242,20 +243,34 @@ def _normalizar_sector_cesfam(valor: str) -> tuple[str, str]:
     return mapping.get(normalizado, normalizado), ""
 
 
-def _normalizar_categoria_excel(valor: str, diagnostico: str, edad: int) -> tuple[str, str]:
+# "Mayor o igual 65" es un dato de edad, no una categoría: una planilla que lo traiga en la
+# columna de categoría se trata como si no trajera ninguna.
+VALORES_DE_EDAD_COMO_CATEGORIA = {"MAS65", "MAYOR_65", "MAYOR_O_IGUAL_65", ">=65"}
+
+
+def _categoria_calculada(diagnostico: str, catalogo: dict[str, str] | None) -> str:
+    """Categoría de la primera línea del diagnóstico que el catálogo o las reglas reconocen."""
+    for clasificacion in clasificar_diagnostico(diagnostico, catalogo):
+        if clasificacion.fuente in FUENTES_RECONOCIDAS:
+            return clasificacion.categoria
+    return Paciente.Categoria.BORRADOR
+
+
+def _normalizar_categoria_excel(
+    valor: str, diagnostico: str, edad: int = 0, catalogo: dict[str, str] | None = None
+) -> tuple[str, str]:
+    """Categoría de la fila: la de la planilla si es válida, si no la del diagnóstico. `edad` está obsoleto."""
     normalizada = _normalizar(valor).replace(" ", "_")
-    calculada = categoria_por_diagnostico(diagnostico, edad)
-    if not normalizada:
+    if catalogo is None:
+        catalogo = cargar_catalogo()
+    calculada = _categoria_calculada(diagnostico, catalogo)
+    if not normalizada or normalizada in VALORES_DE_EDAD_COMO_CATEGORIA:
         return calculada, ""
 
     mapping = {
         "BORRADOR": Paciente.Categoria.BORRADOR,
         "NO_CATEGORIZADO": Paciente.Categoria.BORRADOR,
         "SIN_CATEGORIA": Paciente.Categoria.BORRADOR,
-        "MAS65": Paciente.Categoria.MAS65,
-        "MAYOR_65": Paciente.Categoria.MAS65,
-        "MAYOR_O_IGUAL_65": Paciente.Categoria.MAS65,
-        ">=65": Paciente.Categoria.MAS65,
         "OA_MENOS65": Paciente.Categoria.OA_MENOS65,
         "OA_MENOS_65": Paciente.Categoria.OA_MENOS65,
         "OSTEOARTROSIS_MENOR_65": Paciente.Categoria.OA_MENOS65,
@@ -272,6 +287,12 @@ def _normalizar_categoria_excel(valor: str, diagnostico: str, edad: int) -> tupl
         "AATT": Paciente.Categoria.AATT,
         "ACCIDENTE_TRABAJO": Paciente.Categoria.AATT,
         "DUPLA": Paciente.Categoria.DUPLA,
+        # Nombres de las hojas de categoría de la planilla del equipo.
+        "ARTROSIS": Paciente.Categoria.OA_MENOS65,
+        "HOMBRO_DOLOROSO": Paciente.Categoria.HOMBROS,
+        "OTROS_NEUROMUSCULARES": Paciente.Categoria.OTROS_NEUROS,
+        "NEURO_PRIORITARIOS": Paciente.Categoria.NEURO_PRIORITARIOS,
+        "NEURO_PRIORITARIO": Paciente.Categoria.NEURO_PRIORITARIOS,
     }
     categoria = mapping.get(normalizada)
     if categoria:
@@ -707,6 +728,7 @@ def _procesar_hoja(
     usuarios_kine: dict[str, Usuario],
     mes_objetivo: int | None = None,
     anio_objetivo: int | None = None,
+    catalogo: dict[str, str] | None = None,
 ) -> dict:
     """
     Procesa filas de una hoja usando el mapeo dinámico de columnas.
@@ -817,7 +839,7 @@ def _procesar_hoja(
                     mayor_60 = True
                 elif val_m60 in {"NO", "N", "0", "FALSE", ""}:
                     mayor_60 = edad >= 60
-            categoria, categoria_motivo = _normalizar_categoria_excel(categoria_excel, diagnostico, edad)
+            categoria, categoria_motivo = _normalizar_categoria_excel(categoria_excel, diagnostico, edad, catalogo)
 
             if not diagnostico:
                 raise ValueError("Diagnóstico vacío")
@@ -1065,6 +1087,7 @@ def _procesar_derivaciones(
     periodos_detectados: dict[str, int] = {}
     duplicados_vistos: set[tuple[str, date, str]] = set()
     ruts_vistos_importacion: set[str] = set()
+    catalogo = cargar_catalogo()
     meses_ignorar = {_normalizar(m) for m in MESES_IGNORAR}
     existentes = {
         _dup_key(rut, fecha_derivacion, diagnostico)
@@ -1100,6 +1123,7 @@ def _procesar_derivaciones(
             usuarios_kine,
             mes_objetivo=mes_objetivo,
             anio_objetivo=anio_objetivo,
+            catalogo=catalogo,
         )
 
         total += resultado_hoja["total"]
@@ -1162,9 +1186,9 @@ def _completar_edades_faltantes(pacientes: list[Paciente], registros: list[dict]
     """Completa la edad de derivaciones que la traen vacia (se leen como 0).
 
     Usa la edad de otra fila del mismo RUT en el archivo o, si no hay, la de un
-    paciente ya registrado. Con la edad corregida se recalculan mayor_60 y la
-    categoria automatica (la regla MAS65 depende de la edad). Si la categoria
-    venia explicita en el Excel, se respeta. Devuelve cuantas edades completo.
+    paciente ya registrado. Con la edad corregida se recalcula mayor_60; la
+    categoria no cambia (sale del diagnostico, no de la edad). Devuelve cuantas
+    edades completo.
     """
     sin_edad = [p for p in pacientes if not p.edad]
     if not sin_edad:
@@ -1193,8 +1217,6 @@ def _completar_edades_faltantes(pacientes: list[Paciente], registros: list[dict]
             continue
         p.edad = edad
         p.mayor_60 = p.mayor_60 or edad >= 60
-        if not getattr(p, "_importacion_categoria_excel", False):
-            p.categoria = categoria_por_diagnostico(p.diagnostico, edad)
         nota = "Edad tomada de otra derivación del mismo RUT."
         p.observaciones = f"{p.observaciones} {nota}".strip() if p.observaciones else nota
         completadas += 1
