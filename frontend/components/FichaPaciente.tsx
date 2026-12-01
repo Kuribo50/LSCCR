@@ -105,7 +105,7 @@ function Dato({ label, value, full = false, destacado = false }: { label: string
     <div className={`min-w-0 ${full ? "sm:col-span-2 xl:col-span-3" : ""}`}>
       <dt className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{label}</dt>
       <dd
-        className={`mt-0.5 break-words leading-snug ${
+        className={`mt-0.5 whitespace-pre-line break-words leading-snug ${
           destacado ? "text-[15px] font-extrabold" : "text-[13px] font-semibold"
         } ${vacio ? "text-slate-400 dark:text-ink-black-400" : "text-slate-900 dark:text-ink-black-50"}`}
       >
