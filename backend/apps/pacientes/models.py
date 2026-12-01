@@ -21,12 +21,13 @@ class Paciente(models.Model):
     class Categoria(models.TextChoices):
         BORRADOR = "BORRADOR", "No categorizado"
         MAS65 = "MAS65", "Mayor o igual 65"
-        OA_MENOS65 = "OA_MENOS65", "OA menor 65"
+        OA_MENOS65 = "OA_MENOS65", "Artrosis"
         HOMBROS = "HOMBROS", "Hombros"
         LUMBAGOS = "LUMBAGOS", "Lumbagos"
         SDNT = "SDNT", "SDNT"
         SDT = "SDT", "SDT"
         OTROS_NEUROS = "OTROS_NEUROS", "Otros neuros"
+        NEURO_PRIORITARIOS = "NEURO_PRIORITARIOS", "Neuro prioritarios"
         AATT = "AATT", "AATT"
         DUPLA = "DUPLA", "Dupla"
 
