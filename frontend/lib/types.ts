@@ -1,3 +1,4 @@
+import type { EventoHistoria } from "./historia";
 // Respuesta paginada DRF: el backend puede devolver un array plano (legacy) o
 // un objeto { count, next, previous, results }. Los hooks SWR normalizan ambos.
 export interface PaginatedResponse<T> {
@@ -794,6 +795,9 @@ export interface PerfilPaciente {
   sector_cesfam?: string;
   mayor_60: boolean;
   derivaciones: PacienteConMovimientos[];
+  /** Todo lo que le pasó al paciente en todas sus derivaciones, de lo más reciente a lo más antiguo. */
+  historia: EventoHistoria[];
+  notas_fijadas: ObservacionPaciente[];
 }
 
 export type ActividadGrupalEstado = "PROGRAMADA" | "REALIZADA" | "CANCELADA";
