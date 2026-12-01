@@ -84,7 +84,7 @@ export default function HistoriaTimeline({
   return (
     <section
       aria-label="Historial de movimientos"
-      className="flex min-h-0 min-w-0 flex-col rounded-xl border border-slate-200 bg-white dark:border-ink-black-600 dark:bg-ink-black-800"
+      className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white dark:border-ink-black-600 dark:bg-ink-black-800"
     >
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-ink-black-700">
         <div className="flex items-center gap-2">
@@ -129,7 +129,7 @@ export default function HistoriaTimeline({
       </div>
       {encima}
 
-      <div className="custom-scrollbar min-h-0 flex-1 p-4 lg:overflow-y-auto">
+      <div className="p-4">
         {filas.length === 0 ? (
           <p className="rounded-lg border border-dashed border-slate-200 px-4 py-8 text-center text-sm font-semibold text-slate-500 dark:border-ink-black-600 dark:text-ink-black-400">
             {eventos.length === 0 ? 'Sin movimientos registrados.' : 'No hay movimientos de este tipo.'}
@@ -148,7 +148,7 @@ export default function HistoriaTimeline({
                       aria-hidden="true"
                       className="absolute left-[5px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-slate-300 bg-white dark:border-ink-black-500 dark:bg-ink-black-800"
                     />
-                    <span className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-ink-black-300">
+                    <span className="text-[11px] font-extrabold text-slate-500 dark:text-ink-black-300">
                       {fila.etiqueta}
                     </span>
                     <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300">

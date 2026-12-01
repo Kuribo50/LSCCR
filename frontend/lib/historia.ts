@@ -65,7 +65,7 @@ export function agruparPorMes(
     const d = new Date(e.fecha);
     const valida = !Number.isNaN(d.getTime());
     const clave = valida ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}` : "sin-fecha";
-    const etiqueta = valida ? `${MESES[d.getMonth()]} ${d.getFullYear()}` : "Sin fecha";
+    const etiqueta = valida ? `${MESES[d.getMonth()][0].toUpperCase()}${MESES[d.getMonth()].slice(1)} ${d.getFullYear()}` : "Sin fecha";
     const grupo = grupos.get(clave) ?? { clave, etiqueta, eventos: [] };
     grupo.eventos.push(e);
     grupos.set(clave, grupo);

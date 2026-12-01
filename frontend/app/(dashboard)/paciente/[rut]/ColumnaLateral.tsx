@@ -56,7 +56,7 @@ export default function ColumnaLateral({
   grupos: GrupoPacientes[]
 }) {
   return (
-    <aside className="custom-scrollbar space-y-4 lg:overflow-y-auto" aria-label="Datos del paciente">
+    <aside className="space-y-4 lg:sticky lg:top-4 lg:self-start" aria-label="Datos del paciente">
       <Tarjeta titulo="Datos del paciente" icono={<FiUser size={15} />}>
         <Datos>
           <Dato etiqueta="Teléfono" valor={actual.telefono} />

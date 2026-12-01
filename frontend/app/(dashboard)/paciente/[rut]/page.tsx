@@ -127,7 +127,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
   const kineNombre = actual.responsable_nombre || actual.kine_asignado_nombre
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px] lg:h-[max(560px,calc(100dvh-64px-2rem))]">
+    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px]">
       <button
         type="button"
         onClick={() => router.back()}
@@ -136,8 +136,8 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
         <FiArrowLeft size={13} aria-hidden="true" /> Volver
       </button>
 
-      <div className="ccr-panel flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
-        <header className="flex shrink-0 flex-wrap items-start justify-between gap-3 px-5 py-4">
+      <div className="ccr-panel rounded-2xl">
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-5 py-4">
           <div className="min-w-0">
             <h1 className="text-xl font-extrabold sm:truncate text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-bold tabular-nums text-slate-600 dark:text-ink-black-200">
@@ -155,6 +155,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
             </div>
           </div>
 
+          <div className="flex flex-col gap-3 sm:items-end">
           {puedeActuar && (
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" className={botonSecundario} onClick={() => setEditarPaciente(actual)}>
@@ -175,19 +176,19 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
               )}
             </div>
           )}
+            <dl className="grid grid-cols-2 gap-3 sm:flex sm:items-stretch sm:gap-0">
+              <Cifra etiqueta="Días en lista" valor={String(resumen.diasEnLista)} />
+              <Cifra
+                etiqueta={resumen.faltasSinJustificar === 1 ? 'Falta sin justificar' : 'Faltas sin justificar'}
+                valor={String(resumen.faltasSinJustificar)}
+                alerta={resumen.faltasSinJustificar > 0}
+              />
+              <Cifra etiqueta="Próxima cita" valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : 'Sin agendar'} />
+            </dl>
+          </div>
         </header>
 
-        <dl className="grid shrink-0 grid-cols-2 gap-3 border-t border-slate-200 px-5 py-3 dark:border-ink-black-600 sm:flex sm:items-stretch sm:gap-0">
-          <Cifra etiqueta="Días en lista" valor={String(resumen.diasEnLista)} />
-          <Cifra
-            etiqueta={resumen.faltasSinJustificar === 1 ? 'Falta sin justificar' : 'Faltas sin justificar'}
-            valor={String(resumen.faltasSinJustificar)}
-            alerta={resumen.faltasSinJustificar > 0}
-          />
-          <Cifra etiqueta="Próxima cita" valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : 'Sin agendar'} />
-        </dl>
-
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 border-t border-slate-200 bg-slate-50/70 p-4 dark:border-ink-black-600 dark:bg-ink-black-900/50 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-1 gap-4 rounded-b-2xl border-t border-slate-200 bg-slate-50/70 p-4 dark:border-ink-black-600 dark:bg-ink-black-900/50 lg:grid-cols-[minmax(0,1fr)_340px]">
           <HistoriaTimeline
             eventos={perfil.historia}
             derivaciones={perfil.derivaciones}

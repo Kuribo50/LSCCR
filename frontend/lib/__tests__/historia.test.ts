@@ -55,7 +55,7 @@ describe("agruparPorMes", () => {
       ev("CONTACTO", "2026-10-15T12:00:00"),
     ]);
     expect(grupos.map((g) => g.clave)).toEqual(["2026-11", "2026-10"]);
-    expect(grupos[0].etiqueta).toBe("noviembre 2026");
+    expect(grupos[0].etiqueta).toBe("Noviembre 2026");
     expect(grupos[0].eventos).toHaveLength(2);
   });
 
