@@ -283,3 +283,116 @@ class BloqueoEgresoTests(APITestCase):
         r = self._cambiar(paciente, "INGRESADO", notas="")
 
         self.assertEqual(r.status_code, 200)
+
+
+import csv
+import tempfile
+from io import StringIO
+from pathlib import Path
+
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+
+class SepararLineasDiagnosticoTests(TestCase):
+    def test_principal_es_la_linea_de_la_categoria_del_paciente(self):
+        self.assertEqual(
+            services.separar_lineas_diagnostico("COXARTROSIS\nLUMBAGO", "LUMBAGOS"),
+            ("LUMBAGO", ["COXARTROSIS"]),
+        )
+
+    def test_mayor_65_el_principal_es_la_primera_linea(self):
+        self.assertEqual(
+            services.separar_lineas_diagnostico("LUMBAGO\nCOXARTROSIS", "MAS65"),
+            ("LUMBAGO", ["COXARTROSIS"]),
+        )
+
+    def test_sin_linea_que_calce_el_principal_es_la_primera(self):
+        self.assertEqual(
+            services.separar_lineas_diagnostico("COXARTROSIS\nHOMBRO DOLOROSO", "LUMBAGOS"),
+            ("COXARTROSIS", ["HOMBRO DOLOROSO"]),
+        )
+
+    def test_no_duplica_lineas_repetidas(self):
+        self.assertEqual(services.separar_lineas_diagnostico("A\na\n\nB", "MAS65"), ("A", ["B"]))
+
+    def test_una_sola_linea_no_tiene_otras(self):
+        self.assertEqual(services.separar_lineas_diagnostico("LUMBAGO", "LUMBAGOS"), ("LUMBAGO", []))
+
+
+class ComandoSepararProblemasTests(TestCase):
+    ALERTA = "Aparece en varias categorías de la planilla (Lumbagos, Artrosis): confirmar la categoría."
+
+    def setUp(self):
+        self.carpeta = tempfile.mkdtemp()
+        self.respaldo = str(Path(self.carpeta) / "respaldo.csv")
+        self.multi = crear_paciente(
+            diagnostico="LUMBAGO\nCOXARTROSIS\nOTROS NEUROMUSCULARES",
+            categoria=Paciente.Categoria.LUMBAGOS,
+            alerta=self.ALERTA,
+        )
+        self.una_linea = crear_paciente(rut="222222222", nombre="UNA LINEA", diagnostico="LUMBAGO")
+        self.sin_alerta = crear_paciente(
+            rut="333333333", nombre="SIN ALERTA", diagnostico="LUMBAGO\nCOXARTROSIS"
+        )
+
+    def correr(self, *args):
+        salida = StringIO()
+        call_command("separar_problemas_existentes", *args, stdout=salida)
+        return salida.getvalue()
+
+    def test_sin_aplicar_solo_simula(self):
+        salida = self.correr()
+        self.assertEqual(ProblemaPaciente.objects.count(), 0)
+        self.multi.refresh_from_db()
+        self.assertIn("COXARTROSIS", self.multi.diagnostico)
+        self.assertIn("111111111", salida)
+        self.assertNotIn("333333333", salida)  # sin la alerta, solo con --todos
+
+    def test_aplicar_sin_respaldo_falla_sin_escribir(self):
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar")
+        self.assertEqual(ProblemaPaciente.objects.count(), 0)
+
+    def test_respaldo_dentro_del_repositorio_se_rechaza(self):
+        dentro = str(Path(__file__).resolve().parent / "respaldo_no.csv")
+        with self.assertRaises(CommandError):
+            self.correr("--aplicar", "--respaldo", dentro)
+        self.assertFalse(Path(dentro).exists())
+
+    def test_aplicar_crea_problemas_respalda_y_limpia_la_alerta(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+
+        self.multi.refresh_from_db()
+        self.assertEqual(self.multi.diagnostico, "LUMBAGO")
+        self.assertEqual(self.multi.categoria, Paciente.Categoria.LUMBAGOS)
+        self.assertEqual(self.multi.alerta, "")
+        problemas = list(self.multi.problemas.order_by("id"))
+        self.assertEqual([p.diagnostico for p in problemas], ["COXARTROSIS", "OTROS NEUROMUSCULARES"])
+        self.assertEqual([p.categoria for p in problemas], ["OA_MENOS65", "OTROS_NEUROS"])
+        self.assertTrue(all(p.estado == "POR_CONFIRMAR" for p in problemas))
+        self.assertTrue(all(p.fecha_derivacion == self.multi.fecha_derivacion for p in problemas))
+        self.assertTrue(MovimientoPaciente.objects.filter(paciente=self.multi, notas__contains="Problemas separados").exists())
+        with open(self.respaldo, encoding="utf-8", newline="") as f:
+            filas = list(csv.DictReader(f))
+        self.assertEqual(filas[0]["diagnostico_previo"], "LUMBAGO\nCOXARTROSIS\nOTROS NEUROMUSCULARES")
+        self.assertEqual(filas[0]["alerta_previa"], self.ALERTA)
+
+    def test_no_toca_pacientes_de_una_linea_ni_sin_alerta(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.una_linea.refresh_from_db()
+        self.sin_alerta.refresh_from_db()
+        self.assertEqual(self.una_linea.diagnostico, "LUMBAGO")
+        self.assertEqual(self.sin_alerta.diagnostico, "LUMBAGO\nCOXARTROSIS")
+
+    def test_todos_incluye_pacientes_sin_alerta(self):
+        self.correr("--aplicar", "--todos", "--respaldo", self.respaldo)
+        self.sin_alerta.refresh_from_db()
+        self.assertEqual(self.sin_alerta.diagnostico, "LUMBAGO")
+        self.assertEqual(self.sin_alerta.problemas.count(), 1)
+
+    def test_segunda_ejecucion_no_duplica(self):
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        cantidad = ProblemaPaciente.objects.count()
+        self.correr("--aplicar", "--respaldo", self.respaldo)
+        self.assertEqual(ProblemaPaciente.objects.count(), cantidad)

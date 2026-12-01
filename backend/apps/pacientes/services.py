@@ -323,3 +323,28 @@ def cerrar_problema(problema: ProblemaPaciente, usuario, notas: str) -> Problema
     problema.save()
     _registrar_movimiento_problema(problema, usuario, "Problema cerrado")
     return problema
+
+
+def separar_lineas_diagnostico(diagnostico: str, categoria_paciente: str) -> tuple[str, list[str]]:
+    """Parte un diagnóstico de varias líneas en (principal, otras), sin repetir líneas.
+
+    El principal es la línea cuya categoría clínica es la del paciente; si la
+    categoría del paciente es la de edad (MAS65), no está clasificada o ninguna
+    línea calza, es la primera línea.
+    """
+    lineas: list[str] = []
+    vistas: set[str] = set()
+    for linea in (diagnostico or "").splitlines():
+        limpia = linea.strip()
+        if limpia and limpia.upper() not in vistas:
+            vistas.add(limpia.upper())
+            lineas.append(limpia)
+    if not lineas:
+        return "", []
+    principal = lineas[0]
+    if categoria_paciente not in {Paciente.Categoria.MAS65, Paciente.Categoria.BORRADOR}:
+        for linea in lineas:
+            if categoria_por_diagnostico(linea, 0) == categoria_paciente:
+                principal = linea
+                break
+    return principal, [linea for linea in lineas if linea != principal]
