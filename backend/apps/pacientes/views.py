@@ -69,6 +69,7 @@ from .services import (
     prioridad_normalizada,
     validar_transicion_estado,
 )
+from .ingresos import construir_ingresos
 from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
 from .lugares import registrar_lugar
 from .grupos import filtro_grupos_visibles, profesionales_del_grupo, puede_configurar_grupos, trabaja_en_grupo, verificar_actividad
@@ -516,6 +517,18 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             
         paciente.save(update_fields=campos)
         return Response(PacienteSerializer(paciente, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["get"], url_path="diagnosticos")
+    def diagnosticos(self, request, pk=None):
+        """Líneas de ingreso, reingreso y otra derivación del paciente (solo lectura)."""
+        paciente = self.get_object()
+        movimientos = MovimientoPaciente.objects.filter(paciente=paciente).select_related("usuario")
+        problemas = paciente.problemas.select_related("kine_asignado")
+        lineas = construir_ingresos(paciente, movimientos, problemas)
+        for linea in lineas:
+            for campo in ("fecha_derivacion", "fecha_ingreso", "fecha_egreso"):
+                linea[campo] = linea[campo].isoformat() if linea[campo] else None
+        return Response(lineas)
 
     @action(
         detail=True,

@@ -192,3 +192,59 @@ class ConstruirIngresosTests(SimpleTestCase):
         lineas = construir_ingresos(paciente(), [], [sin_fecha, a])
         self.assertEqual([(l["tipo"], l["problema_id"]) for l in lineas],
                          [("OTRA_DERIVACION", 1), ("INGRESO", None), ("OTRA_DERIVACION", 2)])
+
+
+from rest_framework.test import APITestCase
+
+from apps.pacientes.test_problemas import crear_kine, crear_paciente, crear_problema
+from apps.usuarios.models import Usuario
+
+
+class DiagnosticosEndpointTests(APITestCase):
+    def url(self, paciente_id):
+        return f"/api/pacientes/{paciente_id}/diagnosticos/"
+
+    def setUp(self):
+        self.kine = crear_kine()
+        self.client.force_authenticate(self.kine)
+        self.paciente = crear_paciente()
+
+    def test_devuelve_ingreso_y_otra_derivacion(self):
+        problema = crear_problema(self.paciente, estado="POR_TOMAR")
+
+        r = self.client.get(self.url(self.paciente.id))
+
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([l["tipo"] for l in r.data], ["OTRA_DERIVACION", "INGRESO"])
+        self.assertEqual(r.data[0]["problema_id"], problema.id)
+        self.assertEqual(r.data[1]["diagnostico"], ["Lumbago"])
+
+    def test_un_reingreso_real_aparece_como_linea_nueva(self):
+        for estado in (Paciente.Estado.INGRESADO, Paciente.Estado.ALTA_MEDICA, Paciente.Estado.PENDIENTE):
+            self.paciente.estado = estado
+            self.paciente.save()
+
+        r = self.client.get(self.url(self.paciente.id))
+
+        self.assertEqual([l["tipo"] for l in r.data], ["REINGRESO", "INGRESO"])
+        self.assertTrue(r.data[0]["vigente"])
+        self.assertFalse(r.data[1]["vigente"])
+        self.assertIsNotNone(r.data[1]["fecha_egreso"])
+
+    def test_fechas_en_iso(self):
+        r = self.client.get(self.url(self.paciente.id))
+        self.assertEqual(r.data[0]["fecha_derivacion"], "2025-07-02")
+
+    def test_medico_recibe_403(self):
+        medico = Usuario.objects.create_user(
+            rut="66666666-6", password="testpass", nombre="Medico", rol=Usuario.Rol.MEDICO
+        )
+        self.client.force_authenticate(medico)
+        self.assertEqual(self.client.get(self.url(self.paciente.id)).status_code, 403)
+
+    def test_sin_sesion_no_accede(self):
+        self.client.force_authenticate(None)
+        self.assertIn(self.client.get(self.url(self.paciente.id)).status_code, (401, 403))
+
+    def test_paciente_inexistente_da_404(self):
+        self.assertEqual(self.client.get(self.url(999999)).status_code, 404)
