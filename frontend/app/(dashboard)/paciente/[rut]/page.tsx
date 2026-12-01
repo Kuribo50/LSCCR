@@ -26,6 +26,7 @@ import BadgeEstado from '@/components/BadgeEstado'
 import BadgePrioridad from '@/components/BadgePrioridad'
 import BadgeRiesgo from '@/components/BadgeRiesgo'
 import HistoriaTimeline from './HistoriaTimeline'
+import ResumenSeguimiento from './ResumenSeguimiento'
 import ColumnaLateral from './ColumnaLateral'
 
 function fmtFecha(valor?: string | null) {
@@ -139,11 +140,11 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
       <div className="ccr-panel rounded-2xl">
         <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-5 py-4">
           <div className="min-w-0">
-            <h1 className="text-xl font-extrabold sm:truncate text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-bold tabular-nums text-slate-600 dark:text-ink-black-200">
+            <h1 className="text-xl font-bold sm:truncate text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-semibold tabular-nums text-slate-600 dark:text-ink-black-200">
               {formatearRut(perfil.rut)}
               <BotonCopiar texto={formatearRut(perfil.rut)} etiqueta="Copiar RUT" />
-              <span className="font-medium text-slate-500 dark:text-ink-black-300">
+              <span className="font-normal text-slate-500 dark:text-ink-black-300">
                 · {perfil.edad ? `${perfil.edad} años` : 'Edad sin dato'}
                 {kineNombre ? ` · Responsable: ${kineNombre}` : ' · Sin responsable'}
               </span>
@@ -189,6 +190,8 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
         </header>
 
         <div className="grid grid-cols-1 gap-4 rounded-b-2xl border-t border-slate-200 bg-slate-50/70 p-4 dark:border-ink-black-600 dark:bg-ink-black-900/50 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-4">
+            <ResumenSeguimiento eventos={perfil.historia} derivaciones={perfil.derivaciones} />
           <HistoriaTimeline
             eventos={perfil.historia}
             derivaciones={perfil.derivaciones}
@@ -211,6 +214,7 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
               )
             }
           />
+          </div>
           <ColumnaLateral perfil={perfil} actual={actual} notasFijadas={perfil.notas_fijadas} grupos={grupos} />
         </div>
       </div>
@@ -340,8 +344,8 @@ function NuevaNota({
 function Cifra({ etiqueta, valor, alerta }: { etiqueta: string; valor: string; alerta?: boolean }) {
   return (
     <div className="sm:pr-8 sm:[&:not(:first-child)]:border-l sm:[&:not(:first-child)]:border-slate-200 sm:[&:not(:first-child)]:pl-8 dark:sm:[&:not(:first-child)]:border-ink-black-600">
-      <dd className={`text-base font-extrabold tabular-nums ${alerta ? 'text-red-600 dark:text-red-300' : 'text-slate-950 dark:text-white'}`}>{valor}</dd>
-      <dt className="text-xs font-medium text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
+      <dd className={`text-base font-bold tabular-nums ${alerta ? 'text-red-600 dark:text-red-300' : 'text-slate-950 dark:text-white'}`}>{valor}</dd>
+      <dt className="text-xs font-normal text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
     </div>
   )
 }

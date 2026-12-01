@@ -73,6 +73,76 @@ export function agruparPorMes(
   return Array.from(grupos.values());
 }
 
+const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+export interface ActividadMes {
+  mes: string;
+  Llamados: number;
+  Faltas: number;
+  Agenda: number;
+  Estados: number;
+  Notas: number;
+}
+
+/** Hechos por mes y por tipo, del mes más antiguo al más reciente (para el gráfico de barras). */
+export function actividadPorMes(eventos: EventoHistoria[]): ActividadMes[] {
+  const meses = new Map<string, ActividadMes>();
+  for (const e of eventos) {
+    const d = new Date(e.fecha);
+    if (Number.isNaN(d.getTime())) continue;
+    const clave = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const fila = meses.get(clave) ?? {
+      mes: `${MESES_CORTOS[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`,
+      Llamados: 0, Faltas: 0, Agenda: 0, Estados: 0, Notas: 0,
+    };
+    if (INCLUYE.LLAMADOS(e.tipo)) fila.Llamados += 1;
+    if (INCLUYE.FALTAS(e.tipo)) fila.Faltas += 1;
+    if (INCLUYE.AGENDA(e.tipo)) fila.Agenda += 1;
+    if (INCLUYE.ESTADOS(e.tipo)) fila.Estados += 1;
+    if (INCLUYE.NOTAS(e.tipo)) fila.Notas += 1;
+    meses.set(clave, fila);
+  }
+  return Array.from(meses.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, fila]) => fila);
+}
+
+export function resumenContactos(eventos: EventoHistoria[]): { confirmados: number; sinRespuesta: number } {
+  const contactos = eventos.filter((e) => e.tipo === "CONTACTO");
+  const confirmados = contactos.filter((e) => e.resultado === "CONTESTA_CONFIRMADO").length;
+  return { confirmados, sinRespuesta: contactos.length - confirmados };
+}
+
+/** Citas cerradas: a cuántas asistió y a cuántas no. `porcentaje` es null si aún no hay ninguna. */
+export function resumenAsistencia(
+  eventos: EventoHistoria[],
+): { asistio: number; noAsistio: number; porcentaje: number | null } {
+  const asistio = eventos.filter((e) => e.tipo === "AGENDA_ASISTIO").length;
+  const noAsistio = eventos.filter((e) => e.tipo === "AGENDA_NO_ASISTIO").length;
+  const total = asistio + noAsistio;
+  return { asistio, noAsistio, porcentaje: total === 0 ? null : Math.round((asistio / total) * 100) };
+}
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Días que el paciente estuvo en el estado anterior: entre un cambio de estado y el cambio anterior
+ * de la misma derivación. La clave es `${tipo}-${id}` del evento; el primer cambio no tiene valor.
+ */
+export function diasEnEstadoAnterior(eventos: EventoHistoria[]): Record<string, number> {
+  const resultado: Record<string, number> = {};
+  const cambios = eventos.filter((e) => e.tipo === "CAMBIO_ESTADO");
+  for (const e of cambios) {
+    const previos = cambios
+      .filter((o) => o.paciente_id === e.paciente_id && new Date(o.fecha) < new Date(e.fecha))
+      .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+    if (previos[0]) {
+      resultado[`${e.tipo}-${e.id}`] = Math.round((new Date(e.fecha).getTime() - new Date(previos[0].fecha).getTime()) / DIA_MS);
+    }
+  }
+  return resultado;
+}
+
 /** Una falta se justifica desde su fila si tiene inasistencia registrada y aún no está justificada. */
 export function puedeJustificar(e: EventoHistoria): boolean {
   const tieneInasistencia = e.tipo === "INASISTENCIA" || (e.tipo === "AGENDA_NO_ASISTIO" && e.inasistencia_id != null);

@@ -17,7 +17,7 @@ function fmtFecha(valor?: string | null) {
 function Tarjeta({ titulo, icono, children }: { titulo: string; icono: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 dark:border-ink-black-600 dark:bg-ink-black-800">
-      <h2 className="mb-3 flex items-center gap-2 text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">
+      <h2 className="mb-3 flex items-center gap-2 text-[13px] font-bold text-slate-900 dark:text-ink-black-50">
         <span className="text-blue-600 dark:text-blue-300" aria-hidden="true">{icono}</span>
         {titulo}
       </h2>
@@ -35,9 +35,9 @@ function Dato({ etiqueta, valor, full, children }: { etiqueta: string; valor?: s
   const vacio = !valor && !children
   return (
     <div className={`min-w-0 ${full ? 'col-span-2' : ''}`}>
-      <dt className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
+      <dt className="text-[11px] font-normal text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
       <dd
-        className={`mt-0.5 break-words text-[13px] font-semibold leading-snug ${
+        className={`mt-0.5 break-words text-[13px] font-medium leading-snug ${
           vacio ? 'text-slate-400 dark:text-ink-black-400' : 'text-slate-900 dark:text-ink-black-50'
         }`}
       >
@@ -81,13 +81,13 @@ export default function ColumnaLateral({
 
       <Tarjeta titulo="Notas fijadas" icono={<BsPinFill size={13} />}>
         {notasFijadas.length === 0 ? (
-          <p className="text-[13px] font-semibold text-slate-400 dark:text-ink-black-400">Sin notas fijadas</p>
+          <p className="text-[13px] text-slate-400 dark:text-ink-black-400">Sin notas fijadas</p>
         ) : (
           <ul className="space-y-3">
             {notasFijadas.map((n) => (
               <li key={n.id}>
                 <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed text-slate-800 dark:text-ink-black-50">{n.texto}</p>
-                <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
+                <p className="mt-0.5 text-[11px] font-normal text-slate-500 dark:text-ink-black-300">
                   {n.tipo_label}
                   {n.autor_nombre ? ` · ${n.autor_nombre}` : ''}
                 </p>
@@ -102,9 +102,9 @@ export default function ColumnaLateral({
           <ul className="space-y-1.5">
             {grupos.map((g) => (
               <li key={g.id}>
-                <Link href={`/grupos?grupo=${g.id}`} className="block text-[13px] font-bold text-blue-600 hover:underline dark:text-blue-300">
+                <Link href={`/grupos?grupo=${g.id}`} className="block text-[13px] font-semibold text-blue-600 hover:underline dark:text-blue-300">
                   {g.nombre}
-                  <span className="font-semibold text-slate-500 dark:text-ink-black-300"> · {g.tipo_label}</span>
+                  <span className="font-normal text-slate-500 dark:text-ink-black-300"> · {g.tipo_label}</span>
                 </Link>
               </li>
             ))}

@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  actividadPorMes,
   agruparPorMes,
+  diasEnEstadoAnterior,
+  resumenAsistencia,
+  resumenContactos,
   filtrarHistoria,
   puedeAgendarDerivacion,
   puedeJustificar,
@@ -120,4 +124,59 @@ describe("puedeAgendarDerivacion (replica PuedeProgramarAtencion)", () => {
     expect(puedeAgendarDerivacion({ id: 1, rol: "ADMIN" }, derivacion({ estado: "ALTA_MEDICA" }))).toBe(false));
   it("el médico no agenda", () =>
     expect(puedeAgendarDerivacion({ id: 9, rol: "MEDICO" }, derivacion({}))).toBe(false));
+});
+
+describe("actividadPorMes", () => {
+  const eventos = [
+    ev("CONTACTO", "2026-11-20T12:00:00"),
+    ev("INASISTENCIA", "2026-11-05T12:00:00"),
+    ev("AGENDA_NO_ASISTIO", "2026-11-04T12:00:00"),
+    ev("CAMBIO_ESTADO", "2026-10-10T12:00:00"),
+    ev("NOTA", "2026-10-02T12:00:00"),
+  ];
+  it("cuenta por mes y por tipo, del mes más antiguo al más reciente", () => {
+    expect(actividadPorMes(eventos)).toEqual([
+      { mes: "oct 26", Llamados: 0, Faltas: 0, Agenda: 0, Estados: 1, Notas: 1 },
+      { mes: "nov 26", Llamados: 1, Faltas: 2, Agenda: 1, Estados: 0, Notas: 0 },
+    ]);
+  });
+  it("sin eventos no hay meses", () => expect(actividadPorMes([])).toEqual([]));
+});
+
+describe("resumenContactos", () => {
+  it("separa confirmados de sin respuesta", () => {
+    const r = resumenContactos([
+      ev("CONTACTO", "2026-11-01T00:00:00", { resultado: "CONTESTA_CONFIRMADO" }),
+      ev("CONTACTO", "2026-11-02T00:00:00", { resultado: "NO_CONTESTA" }),
+      ev("CONTACTO", "2026-11-03T00:00:00", { resultado: "NO_CONTESTA" }),
+      ev("NOTA", "2026-11-03T00:00:00"),
+    ]);
+    expect(r).toEqual({ confirmados: 1, sinRespuesta: 2 });
+  });
+});
+
+describe("resumenAsistencia", () => {
+  it("calcula el porcentaje de citas a las que asistió", () => {
+    const r = resumenAsistencia([
+      ev("AGENDA_ASISTIO", "2026-11-01T00:00:00"),
+      ev("AGENDA_ASISTIO", "2026-11-02T00:00:00"),
+      ev("AGENDA_ASISTIO", "2026-11-03T00:00:00"),
+      ev("AGENDA_NO_ASISTIO", "2026-11-04T00:00:00"),
+    ]);
+    expect(r).toEqual({ asistio: 3, noAsistio: 1, porcentaje: 75 });
+  });
+  it("sin citas cerradas no hay porcentaje", () =>
+    expect(resumenAsistencia([ev("CONTACTO", "2026-11-01T00:00:00")])).toEqual({ asistio: 0, noAsistio: 0, porcentaje: null }));
+});
+
+describe("diasEnEstadoAnterior", () => {
+  it("días entre un cambio de estado y el anterior de la misma derivación", () => {
+    const nuevo = ev("CAMBIO_ESTADO", "2026-11-11T00:00:00", { id: 2, paciente_id: 1 });
+    const viejo = ev("CAMBIO_ESTADO", "2026-11-01T00:00:00", { id: 1, paciente_id: 1 });
+    const otra = ev("CAMBIO_ESTADO", "2026-10-01T00:00:00", { id: 9, paciente_id: 2 });
+    const r = diasEnEstadoAnterior([nuevo, viejo, otra]);
+    expect(r["CAMBIO_ESTADO-2"]).toBe(10);
+    expect(r["CAMBIO_ESTADO-1"]).toBeUndefined();
+    expect(r["CAMBIO_ESTADO-9"]).toBeUndefined();
+  });
 });

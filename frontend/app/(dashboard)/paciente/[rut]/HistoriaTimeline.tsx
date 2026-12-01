@@ -9,7 +9,7 @@ import { useToast } from '@/lib/toast-context'
 import { MOTIVOS_FRECUENTES } from '@/lib/inasistencias'
 import { botonPrimario, botonSecundario } from '@/lib/botones'
 import {
-  agruparPorMes, FILTROS_HISTORIA, filtrarHistoria, puedeJustificar, puedeLlamarDeNuevo,
+  agruparPorMes, diasEnEstadoAnterior, FILTROS_HISTORIA, filtrarHistoria, puedeJustificar, puedeLlamarDeNuevo,
   type EventoHistoria, type FiltroHistoria,
 } from '@/lib/historia'
 import type { Paciente } from '@/lib/types'
@@ -17,7 +17,7 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import BadgeEstado from '@/components/BadgeEstado'
 import { ICONO, PILL, TIPO_META } from '@/components/TimelinePaciente'
 import { formatearFechaHoraCorta } from '@/lib/utils'
-import type { Estado } from '@/lib/types'
+import { ESTADO_LABELS, type Estado } from '@/lib/types'
 
 const META_NOTA = { icon: FiMessageSquare, tono: 'amber' as const, etiqueta: 'Nota' }
 
@@ -49,7 +49,6 @@ export default function HistoriaTimeline({
   const [borrando, setBorrando] = useState<EventoHistoria | null>(null)
   const [guardando, setGuardando] = useState(false)
 
-  const actual = derivaciones[0]
   const grupos = useMemo(() => agruparPorMes(filtrarHistoria(eventos, filtro)), [eventos, filtro])
   // El primer contacto de cada derivación (la lista viene de lo más reciente) es el último que se hizo.
   const ultimoContacto = useMemo(() => {
@@ -74,6 +73,7 @@ export default function HistoriaTimeline({
 
   const clave = (e: EventoHistoria) => `${e.tipo}-${e.id}`
 
+  const diasPrevios = useMemo(() => diasEnEstadoAnterior(eventos), [eventos])
   const conteo = (f: FiltroHistoria) => filtrarHistoria(eventos, f).length
   // Una sola lista: cada mes es un nodo y sus hechos cuelgan debajo.
   const filas = grupos.flatMap((g) => [
@@ -89,8 +89,8 @@ export default function HistoriaTimeline({
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3 dark:border-ink-black-700">
         <div className="flex items-center gap-2">
           <FiClock size={15} className="text-blue-600 dark:text-blue-300" aria-hidden="true" />
-          <h2 className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">Historial de movimientos</h2>
-          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200">
+          <h2 className="text-[13px] font-bold text-slate-900 dark:text-ink-black-50">Historial de movimientos</h2>
+          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-600 dark:bg-ink-black-700 dark:text-ink-black-200">
             {eventos.length}
           </span>
         </div>
@@ -115,7 +115,7 @@ export default function HistoriaTimeline({
               aria-pressed={activo}
               disabled={f.id !== 'TODO' && total === 0}
               onClick={() => setFiltro(f.id)}
-              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-bold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-blue-500/30 disabled:cursor-not-allowed disabled:opacity-40 ${
                 activo
                   ? 'border-blue-500 bg-blue-500 text-white'
                   : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-ink-black-600 dark:bg-ink-black-800 dark:text-ink-black-200'
@@ -148,10 +148,10 @@ export default function HistoriaTimeline({
                       aria-hidden="true"
                       className="absolute left-[5px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-slate-300 bg-white dark:border-ink-black-500 dark:bg-ink-black-800"
                     />
-                    <span className="text-[11px] font-extrabold text-slate-500 dark:text-ink-black-300">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-ink-black-200">
                       {fila.etiqueta}
                     </span>
-                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold tabular-nums text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300">
+                    <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-500 dark:bg-ink-black-700 dark:text-ink-black-300">
                       {fila.total}
                     </span>
                   </li>
@@ -179,10 +179,10 @@ export default function HistoriaTimeline({
                     }`}
                   >
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">{e.titulo}</p>
-                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${PILL[meta.tono]}`}>{meta.etiqueta}</span>
+                      <p className="text-[13px] font-semibold text-slate-900 dark:text-ink-black-50">{e.titulo}</p>
+                      <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${PILL[meta.tono]}`}>{meta.etiqueta}</span>
                       {esNota && e.fijada && (
-                        <span className="text-[11px] font-bold text-amber-700 dark:text-amber-300">Fijada</span>
+                        <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Fijada</span>
                       )}
                       <span className="ml-auto flex shrink-0 items-center gap-0.5">
                         {puedeActuar && esNota && e.puede_editar && (
@@ -207,7 +207,7 @@ export default function HistoriaTimeline({
                             </BotonIcono>
                           </span>
                         )}
-                        <time dateTime={e.fecha} className="ml-1 text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                        <time dateTime={e.fecha} className="ml-1 text-[11px] font-normal tabular-nums text-slate-500 dark:text-slate-400">
                           {formatearFechaHoraCorta(e.fecha)}
                         </time>
                       </span>
@@ -220,16 +220,22 @@ export default function HistoriaTimeline({
                         <BadgeEstado estado={e.estado_nuevo as Estado} />
                       </div>
                     )}
-                    <p className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">
+                    {esEstado && diasPrevios[k] !== undefined && e.estado_anterior && (
+                      <p className="mt-1 text-xs text-slate-600 dark:text-ink-black-200">
+                        Estuvo {diasPrevios[k] === 0 ? 'menos de un día' : `${diasPrevios[k]} ${diasPrevios[k] === 1 ? 'día' : 'días'}`} en{' '}
+                        {ESTADO_LABELS[e.estado_anterior as Estado] ?? e.estado_anterior}
+                      </p>
+                    )}
+                    <p className="mt-1 text-[11px] font-normal text-slate-500 dark:text-ink-black-300">
                       {e.usuario_nombre ?? 'Sistema'}
-                      {actual && e.paciente_id !== actual.id ? ` · ${e.id_ccr}` : ''}
+                      {derivaciones.length > 1 ? ` · ${e.id_ccr}` : ''}
                     </p>
 
                     {e.descripcion && !repiteEstados && (
                       <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-ink-black-200">{e.descripcion}</p>
                     )}
                     {(e.fecha_programada || e.nueva_fecha) && e.tipo.startsWith('AGENDA_') && (
-                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-ink-black-200">
+                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-ink-black-200">
                         {e.fecha_programada && (
                           <span className="rounded-md bg-slate-100 px-1.5 py-0.5 tabular-nums dark:bg-ink-black-700">
                             {formatearFechaHoraCorta(e.fecha_programada)}
