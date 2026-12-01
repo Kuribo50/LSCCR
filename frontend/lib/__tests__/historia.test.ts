@@ -3,8 +3,10 @@ import {
   actividadPorMes,
   agruparPorMes,
   diasEnEstadoAnterior,
+  diasPorEstado,
   resumenAsistencia,
   resumenContactos,
+  ultimosResultados,
   filtrarHistoria,
   puedeAgendarDerivacion,
   puedeJustificar,
@@ -178,5 +180,56 @@ describe("diasEnEstadoAnterior", () => {
     expect(r["CAMBIO_ESTADO-2"]).toBe(10);
     expect(r["CAMBIO_ESTADO-1"]).toBeUndefined();
     expect(r["CAMBIO_ESTADO-9"]).toBeUndefined();
+  });
+});
+
+describe("diasPorEstado", () => {
+  const cambio = (id: number, fecha: string, nuevo: string, paciente_id = 1) =>
+    ev("CAMBIO_ESTADO", fecha, { id, paciente_id, estado_nuevo: nuevo });
+
+  it("suma los días en cada estado hasta hoy si el último sigue activo", () => {
+    const r = diasPorEstado(
+      [cambio(2, "2026-11-11T00:00:00", "INGRESADO"), cambio(1, "2026-11-01T00:00:00", "PENDIENTE")],
+      1,
+      new Date("2026-11-16T00:00:00"),
+    );
+    expect(r).toEqual([
+      { estado: "PENDIENTE", dias: 10 },
+      { estado: "INGRESADO", dias: 5 },
+    ]);
+  });
+  it("un estado final cerrado no suma días y los de cero se omiten", () => {
+    const r = diasPorEstado(
+      [cambio(2, "2026-11-11T00:00:00", "ALTA_MEDICA"), cambio(1, "2026-11-01T00:00:00", "INGRESADO")],
+      1,
+      new Date("2026-12-31T00:00:00"),
+    );
+    expect(r).toEqual([{ estado: "INGRESADO", dias: 10 }]);
+  });
+  it("solo cuenta la derivación pedida", () => {
+    const r = diasPorEstado([cambio(1, "2026-11-01T00:00:00", "PENDIENTE", 2)], 1, new Date("2026-11-16T00:00:00"));
+    expect(r).toEqual([]);
+  });
+});
+
+describe("ultimosResultados", () => {
+  const citas = [
+    ev("AGENDA_NO_ASISTIO", "2026-11-03T00:00:00"),
+    ev("AGENDA_ASISTIO", "2026-11-02T00:00:00"),
+    ev("AGENDA_REAGENDADO", "2026-11-02T10:00:00"),
+    ev("AGENDA_ASISTIO", "2026-11-01T00:00:00"),
+  ];
+  it("citas: de la más antigua a la más reciente, solo asistió o no asistió", () => {
+    expect(ultimosResultados(citas, "CITAS", 12).map((r) => r.ok)).toEqual([true, true, false]);
+  });
+  it("llamados: confirmado es ok, lo demás no", () => {
+    const llamados = [
+      ev("CONTACTO", "2026-11-02T00:00:00", { resultado: "NO_CONTESTA" }),
+      ev("CONTACTO", "2026-11-01T00:00:00", { resultado: "CONTESTA_CONFIRMADO" }),
+    ];
+    expect(ultimosResultados(llamados, "LLAMADOS", 12).map((r) => r.ok)).toEqual([true, false]);
+  });
+  it("devuelve solo los n más recientes", () => {
+    expect(ultimosResultados(citas, "CITAS", 2).map((r) => r.ok)).toEqual([true, false]);
   });
 });

@@ -13,9 +13,9 @@ import type { GrupoPacientes, Paciente, PerfilPaciente, TipoObservacion } from '
 import { formatearRut } from '@/lib/rut'
 import { puedeCorregirDatos } from '@/lib/roles'
 import { puedeAgendarDerivacion, resumenCabecera } from '@/lib/historia'
-import { botonPrimario, botonSecundario } from '@/lib/botones'
 import { nombreLegible } from '@/lib/utils'
 import BotonCopiar from '@/components/BotonCopiar'
+import Alerta from './Alerta'
 import { useCargaAlMontar } from '@/lib/useCargaAlMontar'
 import EditarPacienteModal from '@/components/EditarPacienteModal'
 import CambiarEstadoModal from '@/components/CambiarEstadoModal'
@@ -125,7 +125,6 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
   // El Médico solo carga derivaciones: no edita ni cambia estados (el backend lo bloquea igual).
   const puedeActuar = user.rol === 'ADMIN' || user.rol === 'KINE'
   const puedeLlamar = ['PENDIENTE', 'RESCATE'].includes(actual.estado) && actual.kine_asignado !== null
-  const kineNombre = actual.responsable_nombre || actual.kine_asignado_nombre
 
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px]">
@@ -140,51 +139,66 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
       <div className="ccr-panel rounded-2xl">
         <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-5 py-4">
           <div className="min-w-0">
-            <h1 className="text-xl font-bold sm:truncate text-slate-950 dark:text-white">{nombreLegible(perfil.nombre)}</h1>
-            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] font-semibold tabular-nums text-slate-600 dark:text-ink-black-200">
-              {formatearRut(perfil.rut)}
-              <BotonCopiar texto={formatearRut(perfil.rut)} etiqueta="Copiar RUT" />
-              <span className="font-normal text-slate-500 dark:text-ink-black-300">
-                · {perfil.edad ? `${perfil.edad} años` : 'Edad sin dato'}
-                {kineNombre ? ` · Responsable: ${kineNombre}` : ' · Sin responsable'}
-              </span>
+            <h1 className="text-xl font-bold text-slate-950 dark:text-white sm:truncate">{nombreLegible(perfil.nombre)}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[13px] tabular-nums text-slate-600 dark:text-ink-black-200">
+              <span className="font-semibold">{formatearRut(perfil.rut)}</span>
+              <BotonCopiar texto={formatearRut(perfil.rut)} etiqueta="RUT" />
+              {perfil.edad ? (
+                <span className="text-slate-500 dark:text-ink-black-300">· {perfil.edad} años</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300">
+                  · <Alerta motivo="Sin edad registrada" /> Sin edad
+                </span>
+              )}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <BadgeEstado estado={actual.estado} />
               <BadgePrioridad prioridad={actual.prioridad} />
               <BadgeRiesgo nivel={actual.riesgo_nivel} factores={actual.riesgo_factores ?? []} />
+              {actual.alerta && (
+                <span
+                  title={actual.alerta}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-200"
+                >
+                  <Alerta motivo="Revisar" size={12} />
+                  <span className="truncate">{actual.alerta}</span>
+                </span>
+              )}
             </div>
           </div>
 
           <div className="flex flex-col gap-3 sm:items-end">
-          {puedeActuar && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" className={botonSecundario} onClick={() => setEditarPaciente(actual)}>
-                <FiEdit3 size={12} aria-hidden="true" /> Editar
-              </button>
-              <button type="button" className={botonSecundario} onClick={() => setCambiarEstadoPaciente(actual)}>
-                <FiRefreshCw size={12} aria-hidden="true" /> {actual.estado === 'INGRESADO' ? 'Egresar' : 'Cambiar estado'}
-              </button>
-              {puedeLlamar && (
-                <button type="button" className={botonSecundario} onClick={() => setRegistrarContactoPaciente(actual)}>
-                  <FiPhone size={12} aria-hidden="true" /> Registrar llamado
-                </button>
-              )}
-              {puedeAgendarDerivacion(user, actual) && (
-                <button type="button" className={botonPrimario} onClick={() => setAgendando(actual)}>
-                  <FiCalendar size={12} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
-                </button>
-              )}
-            </div>
-          )}
-            <dl className="grid grid-cols-2 gap-3 sm:flex sm:items-stretch sm:gap-0">
+            {puedeActuar && (
+              <div className="flex items-center gap-1">
+                <BotonAccion etiqueta="Editar datos" onClick={() => setEditarPaciente(actual)}>
+                  <FiEdit3 size={15} aria-hidden="true" />
+                </BotonAccion>
+                <BotonAccion
+                  etiqueta={actual.estado === 'INGRESADO' ? 'Egresar' : 'Cambiar estado'}
+                  onClick={() => setCambiarEstadoPaciente(actual)}
+                >
+                  <FiRefreshCw size={15} aria-hidden="true" />
+                </BotonAccion>
+                {puedeLlamar && (
+                  <BotonAccion etiqueta="Registrar llamado" onClick={() => setRegistrarContactoPaciente(actual)}>
+                    <FiPhone size={15} aria-hidden="true" />
+                  </BotonAccion>
+                )}
+                {puedeAgendarDerivacion(user, actual) && (
+                  <button type="button" className="d-btn d-btn-primary d-btn-sm ml-1 gap-1.5 text-xs" onClick={() => setAgendando(actual)}>
+                    <FiCalendar size={13} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
+                  </button>
+                )}
+              </div>
+            )}
+            <dl className="grid grid-cols-3 gap-3 sm:flex sm:items-stretch sm:gap-0">
               <Cifra etiqueta="Días en lista" valor={String(resumen.diasEnLista)} />
+              <Cifra etiqueta="Faltas" valor={String(resumen.faltasSinJustificar)} alerta={resumen.faltasSinJustificar > 0} />
               <Cifra
-                etiqueta={resumen.faltasSinJustificar === 1 ? 'Falta sin justificar' : 'Faltas sin justificar'}
-                valor={String(resumen.faltasSinJustificar)}
-                alerta={resumen.faltasSinJustificar > 0}
+                etiqueta="Próx. cita"
+                valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : '—'}
+                aviso={!resumen.proximaCita && actual.estado === 'INGRESADO' ? 'Ingresado sin próxima cita' : undefined}
               />
-              <Cifra etiqueta="Próxima cita" valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : 'Sin agendar'} />
             </dl>
           </div>
         </header>
@@ -331,21 +345,35 @@ function NuevaNota({
         className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm outline-none focus:border-blue-400 dark:border-ink-black-600 dark:bg-ink-black-800"
       />
       <div className="mt-2 flex gap-1.5">
-        <button type="button" className={botonPrimario} disabled={guardando || !texto.trim()} onClick={() => void guardar()}>
-          Guardar nota
+        <button type="button" className="d-btn d-btn-primary d-btn-sm text-xs" disabled={guardando || !texto.trim()} onClick={() => void guardar()}>
+          Guardar
         </button>
-        <button type="button" className={botonSecundario} onClick={onCerrar}>Cancelar</button>
+        <button type="button" className="d-btn d-btn-ghost d-btn-sm text-xs" onClick={onCerrar}>Cancelar</button>
       </div>
     </div>
   )
 }
 
-/** Una cifra de la franja bajo la cabecera: número destacado y etiqueta tenue, separadas por una línea fina. */
-function Cifra({ etiqueta, valor, alerta }: { etiqueta: string; valor: string; alerta?: boolean }) {
+/** Cifra de la cabecera: número destacado y etiqueta tenue, separadas por una línea fina. `aviso` marca un problema. */
+function Cifra({ etiqueta, valor, alerta, aviso }: { etiqueta: string; valor: string; alerta?: boolean; aviso?: string }) {
   return (
-    <div className="sm:pr-8 sm:[&:not(:first-child)]:border-l sm:[&:not(:first-child)]:border-slate-200 sm:[&:not(:first-child)]:pl-8 dark:sm:[&:not(:first-child)]:border-ink-black-600">
-      <dd className={`text-base font-bold tabular-nums ${alerta ? 'text-red-600 dark:text-red-300' : 'text-slate-950 dark:text-white'}`}>{valor}</dd>
+    <div className="sm:pr-7 sm:[&:not(:first-child)]:border-l sm:[&:not(:first-child)]:border-slate-200 sm:[&:not(:first-child)]:pl-7 dark:sm:[&:not(:first-child)]:border-ink-black-600">
+      <dd className={`flex items-center gap-1.5 text-base font-bold tabular-nums ${alerta ? 'text-red-600 dark:text-red-300' : 'text-slate-950 dark:text-white'}`}>
+        {aviso && <Alerta motivo={aviso} />}
+        {valor}
+      </dd>
       <dt className="text-xs font-normal text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>
     </div>
+  )
+}
+
+/** Acción de la cabecera: botón circular con icono y tooltip (DaisyUI); el texto va en el tooltip y en el nombre accesible. */
+function BotonAccion({ etiqueta, onClick, children }: { etiqueta: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <span className="d-tooltip d-tooltip-bottom" data-tip={etiqueta}>
+      <button type="button" aria-label={etiqueta} onClick={onClick} className="d-btn d-btn-ghost d-btn-sm d-btn-circle">
+        {children}
+      </button>
+    </span>
   )
 }

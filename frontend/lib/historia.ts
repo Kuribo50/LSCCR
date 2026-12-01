@@ -143,6 +143,46 @@ export function diasEnEstadoAnterior(eventos: EventoHistoria[]): Record<string, 
   return resultado;
 }
 
+const ESTADOS_ACTIVOS: Estado[] = ["PENDIENTE", "RESCATE", "INGRESADO"];
+
+/**
+ * Días que una derivación pasó en cada estado, en el orden en que los vivió. El último estado corre hasta
+ * `hoy` si sigue activo; si es de cierre no suma días. Los estados con cero días se omiten.
+ */
+export function diasPorEstado(eventos: EventoHistoria[], pacienteId: number, hoy: Date): { estado: string; dias: number }[] {
+  const cambios = eventos
+    .filter((e) => e.tipo === "CAMBIO_ESTADO" && e.paciente_id === pacienteId && e.estado_nuevo)
+    .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime());
+  const totales = new Map<string, number>();
+  cambios.forEach((c, i) => {
+    const inicio = new Date(c.fecha).getTime();
+    const siguiente = cambios[i + 1];
+    const estado = c.estado_nuevo as string;
+    const fin = siguiente ? new Date(siguiente.fecha).getTime() : ESTADOS_ACTIVOS.includes(estado as Estado) ? hoy.getTime() : inicio;
+    totales.set(estado, (totales.get(estado) ?? 0) + Math.round((fin - inicio) / DIA_MS));
+  });
+  return Array.from(totales.entries())
+    .filter(([, dias]) => dias > 0)
+    .map(([estado, dias]) => ({ estado, dias }));
+}
+
+/** Últimas citas (asistió / no asistió) o llamados (confirmado / no), de la más antigua a la más reciente. */
+export function ultimosResultados(
+  eventos: EventoHistoria[],
+  tipo: "CITAS" | "LLAMADOS",
+  n: number,
+): { ok: boolean; fecha: string; etiqueta: string }[] {
+  const filas = eventos
+    .filter((e) => (tipo === "CITAS" ? e.tipo === "AGENDA_ASISTIO" || e.tipo === "AGENDA_NO_ASISTIO" : e.tipo === "CONTACTO"))
+    .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime())
+    .map((e) => ({
+      ok: tipo === "CITAS" ? e.tipo === "AGENDA_ASISTIO" : e.resultado === "CONTESTA_CONFIRMADO",
+      fecha: e.fecha,
+      etiqueta: e.titulo,
+    }));
+  return filas.slice(-n);
+}
+
 /** Una falta se justifica desde su fila si tiene inasistencia registrada y aún no está justificada. */
 export function puedeJustificar(e: EventoHistoria): boolean {
   const tieneInasistencia = e.tipo === "INASISTENCIA" || (e.tipo === "AGENDA_NO_ASISTIO" && e.inasistencia_id != null);
