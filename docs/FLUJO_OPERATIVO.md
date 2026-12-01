@@ -144,12 +144,40 @@ Las observaciones viven en `ImportacionMensual.observaciones_revision`.
 
 Cada subida guarda un `lote` (todos los cortes que genero el archivo) y sus
 `efectos` sobre pacientes que ya existian (meses de espera sumados,
-diagnostico agregado, telefonos completados, movimientos). Durante 10 minutos
+problemas creados, telefonos completados, movimientos). Durante 10 minutos
 quien la cargo puede revertirla (`DELETE /importar/historial/corte/<id>/`):
 se borran los pacientes creados y se restauran esos efectos. No se revierte si
 algun paciente ya tiene llamados o citas, ni si la carga reemplazo otro corte.
 Pasado el plazo la carga queda consolidada; solo el Admin puede limpiar un
 corte o un periodo, como mantencion. Reglas en `apps/importar/reversion.py`.
+Tampoco se revierte si algun problema creado por la carga ya se confirmo,
+tomo o cerro (ver "Problemas del paciente").
+
+### Problemas del paciente
+
+Un paciente puede llegar derivado por mas de un problema. El RUT sigue siendo
+unico por paciente: el problema principal vive en `Paciente` y los demas en
+`ProblemaPaciente` (diseno en `docs/superpowers/specs/2026-12-01-problemas-paciente-design.md`).
+
+1. Al importar, un RUT que ya existe con un problema nuevo (otra categoria
+   clinica, o un texto no incluido si no se puede clasificar) crea un problema
+   `POR_CONFIRMAR` con la fecha de esa derivacion. El diagnostico del paciente
+   no se modifica. Si el problema ya existe, sigue siendo recurrente y suma
+   meses de espera.
+2. Un KINE, encargado o Admin lo confirma (puede corregir diagnostico y
+   categoria) y queda `POR_TOMAR`: aparece en "Problemas por tomar" de la lista
+   de espera aunque el paciente este Ingresado. Tambien puede descartarse con nota.
+3. Un KINE lo toma (no se puede tomar dos veces) y pasa a `EN_ATENCION`. Lo
+   cierra su responsable, un encargado o el Admin, con nota.
+4. El estado del paciente no cambia por estas acciones, pero no se puede egresar
+   (alta, egreso, derivado, abandono) con problemas abiertos.
+
+Las transiciones viven en `apps/pacientes/services.py`; citas, llamados e
+inasistencias siguen siendo por paciente, no por problema.
+
+Los diagnosticos de varias lineas ya cargados se convierten con
+`manage.py separar_problemas_existentes` (simula por defecto; `--aplicar`
+exige `--respaldo RUTA.csv` fuera del repositorio).
 
 ## Telefonos
 
