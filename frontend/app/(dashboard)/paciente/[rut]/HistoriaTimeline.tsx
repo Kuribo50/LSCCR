@@ -1,14 +1,14 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { FiArrowRight, FiClock, FiEdit2, FiMessageSquare, FiPhone, FiPlus, FiTrash2 } from 'react-icons/fi'
+import { FiArrowRight, FiClock, FiDownload, FiEdit2, FiMessageSquare, FiPhone, FiPlus, FiTrash2 } from 'react-icons/fi'
 import { BsPin, BsPinFill } from 'react-icons/bs'
 import { api } from '@/lib/api'
 import { getErrorMessage } from '@/lib/errors'
 import { useToast } from '@/lib/toast-context'
 import { MOTIVOS_FRECUENTES } from '@/lib/inasistencias'
 import {
-  agruparPorMes, diasEnEstadoAnterior, FILTROS_HISTORIA, filtrarHistoria, puedeJustificar, puedeLlamarDeNuevo,
+  agruparPorMes, diasEnEstadoAnterior, FILTROS_HISTORIA, filtrarHistoria, puedeJustificar, puedeLlamarDeNuevo, separarImportacion,
   type EventoHistoria, type FiltroHistoria,
 } from '@/lib/historia'
 import { ESTADO_LABELS, type Estado, type Paciente } from '@/lib/types'
@@ -50,6 +50,8 @@ export default function HistoriaTimeline({
   const [editandoNota, setEditandoNota] = useState<number | null>(null)
   const [borrando, setBorrando] = useState<EventoHistoria | null>(null)
   const [guardando, setGuardando] = useState(false)
+  // Meses cuyos movimientos de importación están desplegados.
+  const [abiertos, setAbiertos] = useState<Set<string>>(new Set())
 
   const grupos = useMemo(() => agruparPorMes(filtrarHistoria(eventos, filtro)), [eventos, filtro])
   // El primer contacto de cada derivación (la lista viene de lo más reciente) es el último que se hizo.
@@ -76,11 +78,25 @@ export default function HistoriaTimeline({
 
   const clave = (e: EventoHistoria) => `${e.tipo}-${e.id}`
   const conteo = (f: FiltroHistoria) => filtrarHistoria(eventos, f).length
-  // Una sola lista: cada mes es un nodo y sus hechos cuelgan debajo.
-  const filas = grupos.flatMap((g) => [
-    { clase: 'mes' as const, clave: g.clave, etiqueta: g.etiqueta, total: g.eventos.length },
-    ...g.eventos.map((e) => ({ clase: 'evento' as const, e })),
-  ])
+  function alternar(clave: string) {
+    setAbiertos((previo) => {
+      const siguiente = new Set(previo)
+      if (siguiente.has(clave)) siguiente.delete(clave)
+      else siguiente.add(clave)
+      return siguiente
+    })
+  }
+  // Una sola lista: cada mes es un nodo; lo que hizo el equipo cuelga debajo y la importación va plegada al final.
+  const filas = grupos.flatMap((g) => {
+    const { propios, importacion } = separarImportacion(g.eventos)
+    const abierto = abiertos.has(g.clave)
+    return [
+      { clase: 'mes' as const, clave: g.clave, etiqueta: g.etiqueta },
+      ...propios.map((e) => ({ clase: 'evento' as const, e })),
+      ...(importacion.length > 0 ? [{ clase: 'importacion' as const, clave: g.clave, total: importacion.length, abierto }] : []),
+      ...(abierto ? importacion.map((e) => ({ clase: 'evento' as const, e })) : []),
+    ]
+  })
 
   return (
     <section
@@ -148,6 +164,24 @@ export default function HistoriaTimeline({
                       className="absolute left-[5px] top-1/2 h-3.5 w-3.5 -translate-y-1/2 rounded-full border-2 border-slate-300 bg-white dark:border-ink-black-500 dark:bg-ink-black-800"
                     />
                     <span className="text-xs font-semibold text-slate-600 dark:text-ink-black-200">{fila.etiqueta}</span>
+                  </li>
+                )
+              }
+              if (fila.clase === 'importacion') {
+                return (
+                  <li key={`imp-${fila.clave}`} className="relative flex min-h-7 items-center pb-3 pl-10">
+                    <span className="absolute left-0 top-0 flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-slate-500 ring-4 ring-white dark:bg-ink-black-700 dark:text-ink-black-300 dark:ring-ink-black-800">
+                      <FiDownload size={12} aria-hidden="true" />
+                    </span>
+                    <button
+                      type="button"
+                      aria-expanded={fila.abierto}
+                      onClick={() => alternar(fila.clave)}
+                      className="text-xs text-slate-500 hover:text-slate-800 dark:text-ink-black-300 dark:hover:text-white"
+                    >
+                      {fila.total} {fila.total === 1 ? 'movimiento' : 'movimientos'} de importación ·{' '}
+                      <span className="font-medium text-blue-600 dark:text-blue-300">{fila.abierto ? 'Ocultar' : 'Ver'}</span>
+                    </button>
                   </li>
                 )
               }

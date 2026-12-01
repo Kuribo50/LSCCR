@@ -4,8 +4,10 @@ import {
   diasEnEstadoAnterior,
   recorrido,
   resumenAsistencia,
+  separarImportacion,
   resumenContactos,
   ultimosResultados,
+  factoresNuevos,
   fechaLocalMs,
   filtrarHistoria,
   progresoIntentos,
@@ -256,4 +258,25 @@ describe("fechaLocalMs", () => {
     expect(fechaLocalMs("2026-10-27")).toBe(new Date("2026-10-27T00:00:00").getTime()));
   it("una fecha con hora se respeta", () =>
     expect(fechaLocalMs("2026-10-27T15:30:00")).toBe(new Date("2026-10-27T15:30:00").getTime()));
+});
+
+describe("factoresNuevos", () => {
+  it("quita los factores que repiten datos ya visibles en la ficha", () => {
+    expect(
+      factoresNuevos(["1 inasistencia sin justificar", "2 meses en espera", "244 días en lista", "Sin teléfono", "3 intentos de contacto"]),
+    ).toEqual(["Sin teléfono", "3 intentos de contacto"]);
+  });
+  it("con varias faltas también las quita", () =>
+    expect(factoresNuevos(["3 inasistencias sin justificar"])).toEqual([]));
+  it("sin factores no hay nada que mostrar", () => expect(factoresNuevos([])).toEqual([]));
+});
+
+describe("separarImportacion", () => {
+  it("separa los hechos de importación sin perder el orden de cada grupo", () => {
+    const a = ev("CAMBIO_ESTADO", "2026-11-03T00:00:00", { id: 1, importacion: true });
+    const b = ev("CONTACTO", "2026-11-02T00:00:00", { id: 2 });
+    const c = ev("NOTA", "2026-11-01T00:00:00", { id: 3, importacion: true });
+    const d = ev("INASISTENCIA", "2026-10-30T00:00:00", { id: 4, importacion: false });
+    expect(separarImportacion([a, b, c, d])).toEqual({ propios: [b, d], importacion: [a, c] });
+  });
 });

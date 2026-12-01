@@ -4,17 +4,18 @@
 import { use, useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { FiArrowLeft, FiCalendar, FiEdit3, FiPhone, FiRefreshCw } from 'react-icons/fi'
+import { FiArrowLeft, FiCalendar, FiCopy, FiEdit3, FiGitCommit, FiPhone, FiRefreshCw } from 'react-icons/fi'
 import { api } from '@/lib/api'
 import { useAuth } from '@/lib/auth-context'
 import { useToast } from '@/lib/toast-context'
 import { getErrorMessage } from '@/lib/errors'
 import type { GrupoPacientes, Paciente, PerfilPaciente, TipoObservacion } from '@/lib/types'
 import { formatearRut } from '@/lib/rut'
+import { ESTADO_LABELS } from '@/lib/types'
 import { puedeCorregirDatos } from '@/lib/roles'
 import { puedeAgendarDerivacion, resumenCabecera } from '@/lib/historia'
 import { nombreLegible } from '@/lib/utils'
-import BotonCopiar from '@/components/BotonCopiar'
+import BotonCopiar, { copiarTexto } from '@/components/BotonCopiar'
 import Alerta from './Alerta'
 import { useCargaAlMontar } from '@/lib/useCargaAlMontar'
 import EditarPacienteModal from '@/components/EditarPacienteModal'
@@ -38,7 +39,7 @@ function fmtFecha(valor?: string | null) {
 export default function PerfilPacientePage({ params }: { params: Promise<{ rut: string }> }) {
   const { rut } = use(params)
   const { user } = useAuth()
-  const { success: toastSuccess, error: toastError } = useToast()
+  const { success: toastSuccess, error: toastError, warning: toastWarning } = useToast()
   const router = useRouter()
   const [perfil, setPerfil] = useState<PerfilPaciente | null>(null)
   const [grupos, setGrupos] = useState<GrupoPacientes[]>([])
@@ -126,6 +127,22 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
   const puedeActuar = user.rol === 'ADMIN' || user.rol === 'KINE'
   const puedeLlamar = ['PENDIENTE', 'RESCATE'].includes(actual.estado) && actual.kine_asignado !== null
 
+  const copiarResumen = () => {
+    const responsable = actual.responsable_nombre || actual.kine_asignado_nombre
+    const texto = [
+      nombreLegible(perfil.nombre),
+      `RUT: ${formatearRut(perfil.rut)}`,
+      `Estado: ${ESTADO_LABELS[actual.estado]}`,
+      `Sector: ${perfil.sector_cesfam || '-'}`,
+      `Diagnóstico: ${actual.diagnostico || '-'}`,
+      `Teléfono: ${actual.telefono || '-'}`,
+      `Responsable: ${responsable || 'Sin asignar'}`,
+    ].join('\n')
+    void copiarTexto(texto).then((ok) =>
+      ok ? toastSuccess('Resumen copiado.') : toastWarning('No se pudo copiar al portapapeles.'),
+    )
+  }
+
   return (
     <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-3 text-[13px]">
       <button
@@ -184,6 +201,12 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
                     <FiPhone size={15} aria-hidden="true" />
                   </BotonAccion>
                 )}
+                <BotonAccion etiqueta="Copiar resumen" onClick={copiarResumen}>
+                  <FiCopy size={15} aria-hidden="true" />
+                </BotonAccion>
+                <BotonAccion etiqueta="Ver actividad" onClick={() => router.push(`/linea-tiempo?rut=${perfil.rut}`)}>
+                  <FiGitCommit size={15} aria-hidden="true" />
+                </BotonAccion>
                 {puedeAgendarDerivacion(user, actual) && (
                   <button type="button" className="d-btn d-btn-primary d-btn-sm ml-1 gap-1.5 text-xs" onClick={() => setAgendando(actual)}>
                     <FiCalendar size={13} aria-hidden="true" /> {actual.proxima_atencion ? 'Reagendar' : 'Agendar'}
@@ -191,9 +214,8 @@ export default function PerfilPacientePage({ params }: { params: Promise<{ rut: 
                 )}
               </div>
             )}
-            <dl className="grid grid-cols-3 gap-3 sm:flex sm:items-stretch sm:gap-0">
+            <dl className="grid grid-cols-2 gap-3 sm:flex sm:items-stretch sm:gap-0">
               <Cifra etiqueta="Días en lista" valor={String(resumen.diasEnLista)} />
-              <Cifra etiqueta="Faltas" valor={String(resumen.faltasSinJustificar)} alerta={resumen.faltasSinJustificar > 0} />
               <Cifra
                 etiqueta="Próx. cita"
                 valor={resumen.proximaCita ? (fmtFecha(resumen.proximaCita) ?? '') : '—'}

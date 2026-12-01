@@ -1,5 +1,4 @@
 import logging
-import re
 from datetime import date, datetime, timedelta
 
 from django.db import transaction
@@ -14,7 +13,7 @@ from rest_framework.response import Response
 from apps.usuarios.models import Usuario
 from apps.usuarios.permissions import BloqueaMedicoMixin, es_encargado
 
-from .historia import AGENDA_MOVIMIENTO_NOTAS, construir_historia
+from .historia import AGENDA_MOVIMIENTO_NOTAS, MOVIMIENTO_DE_CARGA, construir_historia
 from .exports import crear_excel_pacientes, excel_response, fecha_archivo_hoy
 from .models import (
     ActividadGrupal,
@@ -108,12 +107,6 @@ ESTADOS_LISTA_ESPERA = [
 # cuando ya existe un RegistroAgendaPaciente equivalente.
 # Movimientos que genera una carga o importación (no una acción de una persona del equipo):
 # la actividad reciente los oculta salvo que se pidan con `incluir_cargas=1`.
-MOVIMIENTO_DE_CARGA = re.compile(
-    r"importaci|carga autom|carga inicial|planilla|recurrencia|registrado nuevamente|"
-    r"paso intermedio|observaci[oó]n del corte|observaci[oó]n vinculada|revisi[oó]n de importaci",
-    re.IGNORECASE,
-)
-
 def _q_iexact_varios(campo, valor):
     """Filtro sin distinguir mayusculas que acepta varios valores separados por coma."""
     filtro = Q()

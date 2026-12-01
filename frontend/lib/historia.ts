@@ -14,6 +14,8 @@ export interface EventoHistoria {
   observacion: string;
   estado_anterior?: string | null;
   estado_nuevo?: string | null;
+  /** Hecho que creó la importación o la carga de planillas: no lo hizo el equipo. */
+  importacion?: boolean;
   /** Solo CONTACTO. */
   resultado?: string;
   /** INASISTENCIA y AGENDA_NO_ASISTIO. */
@@ -186,6 +188,21 @@ export function progresoIntentos(
   const intentos = p.intentos_estado ?? 0;
   const restantes = Math.max(0, umbral - intentos);
   return { intentos, umbral, restantes, nivel: restantes === 0 ? "limite" : restantes === 1 ? "aviso" : "ok" };
+}
+
+/** Los hechos de importación van aparte para no tapar lo que hizo el equipo; cada lista conserva su orden. */
+export function separarImportacion(eventos: EventoHistoria[]): { propios: EventoHistoria[]; importacion: EventoHistoria[] } {
+  return {
+    propios: eventos.filter((e) => !e.importacion),
+    importacion: eventos.filter((e) => e.importacion),
+  };
+}
+
+const FACTOR_REPETIDO = /\d+\s+(d[ií]as?\s+en\s+lista|mes(es)?\s+en\s+espera|inasistencias?\b)/i;
+
+/** Factores de riesgo que no repiten algo que la ficha ya muestra (días en lista, meses en espera, faltas). */
+export function factoresNuevos(factores: string[]): string[] {
+  return factores.filter((f) => !FACTOR_REPETIDO.test(f));
 }
 
 /** Una falta se justifica desde su fila si tiene inasistencia registrada y aún no está justificada. */

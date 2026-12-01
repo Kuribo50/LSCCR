@@ -3,6 +3,7 @@
 Se usa en `historial-acciones` (una derivación) y en el perfil (todas). Solo lee.
 """
 
+import re
 from datetime import datetime
 
 from django.utils import timezone
@@ -18,6 +19,13 @@ from .models import (
     RegistroAgendaPaciente,
 )
 from .permissions import puede_editar_observacion
+
+# Movimientos que crea la importación o la carga de planillas: no los hizo el equipo.
+MOVIMIENTO_DE_CARGA = re.compile(
+    r"importaci|carga autom|carga inicial|planilla|recurrencia|registrado nuevamente|"
+    r"paso intermedio|observaci[oó]n del corte|observaci[oó]n vinculada|revisi[oó]n de importaci",
+    re.IGNORECASE,
+)
 
 # Movimientos que el sistema crea al tocar la agenda: ya se ven como eventos de agenda.
 AGENDA_MOVIMIENTO_NOTAS = {
@@ -84,6 +92,7 @@ def construir_historia(paciente: Paciente, usuario=None, incluir_notas: bool = F
                 "observacion": mov.notas,
                 "estado_anterior": anterior,
                 "estado_nuevo": nuevo,
+                "importacion": bool(MOVIMIENTO_DE_CARGA.search(mov.notas or "")),
             }
         )
 
@@ -200,6 +209,7 @@ def construir_historia(paciente: Paciente, usuario=None, incluir_notas: bool = F
                     "observacion": nota.texto,
                     "estado_anterior": None,
                     "estado_nuevo": None,
+                    "importacion": nota.tipo == ObservacionPaciente.Tipo.IMPORTACION,
                     "nota_tipo": nota.tipo,
                     "fijada": nota.fijada,
                     "puede_editar": bool(usuario and puede_editar_observacion(usuario, nota)),

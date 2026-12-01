@@ -39,6 +39,8 @@ function Dato({
   etiqueta, valor, full, alerta, children,
 }: { etiqueta: string; valor?: string | null; full?: boolean; alerta?: string; children?: React.ReactNode }) {
   const vacio = !valor && !children
+  // Un dato opcional que falta no se muestra; solo se marca cuando su ausencia es un problema.
+  if (vacio && !alerta) return null
   return (
     <div className={`min-w-0 ${full ? 'col-span-2' : ''}`}>
       <dt className="text-[11px] text-slate-500 dark:text-ink-black-300">{etiqueta}</dt>

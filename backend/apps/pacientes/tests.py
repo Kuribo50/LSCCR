@@ -2166,6 +2166,28 @@ class PerfilHistoriaTests(APITestCase):
         self.assertIs(como_kine["puede_editar"], False)
         self.assertIs(como_admin["puede_editar"], True)
 
+    def test_perfil_marca_los_hechos_de_importacion(self):
+        paciente = self.crear_paciente()
+        MovimientoPaciente.objects.create(
+            paciente=paciente, usuario=self.admin, estado_anterior="PENDIENTE", estado_nuevo="PENDIENTE",
+            notas="Diagnóstico agregado desde importación recurrente: LUMBAGO. Hoja LE ACTUAL, fila 740.",
+        )
+        MovimientoPaciente.objects.create(
+            paciente=paciente, usuario=self.admin, estado_anterior="PENDIENTE", estado_nuevo="INGRESADO", notas="Empezó kinesiterapia",
+        )
+        ObservacionPaciente.objects.create(
+            paciente=paciente, texto="Datos de la carga: Sector: X.", tipo=ObservacionPaciente.Tipo.IMPORTACION, autor=self.admin,
+        )
+        ObservacionPaciente.objects.create(paciente=paciente, texto="Llamar el lunes", autor=self.admin)
+
+        historia = self.perfil().data["historia"]
+
+        marcados = {(e["tipo"], e["observacion"][:12]): e["importacion"] for e in historia}
+        self.assertTrue(marcados[("CAMBIO_ESTADO", "Diagnóstico ")])
+        self.assertFalse(marcados[("CAMBIO_ESTADO", "Empezó kines")])
+        self.assertTrue(marcados[("NOTA", "Datos de la ")])
+        self.assertFalse(marcados[("NOTA", "Llamar el lu")])
+
     def test_perfil_sin_eventos_devuelve_historia_vacia(self):
         self.crear_paciente()
 
