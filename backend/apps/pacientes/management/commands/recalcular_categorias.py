@@ -20,7 +20,13 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from apps.pacientes.categorias import FUENTES_RECONOCIDAS, a_revisar, cargar_catalogo, clasificar_diagnostico
+from apps.pacientes.categorias import (
+    FUENTES_RECONOCIDAS,
+    a_revisar,
+    cargar_catalogo,
+    clasificar_diagnostico,
+    sincronizar_categorias,
+)
 from apps.pacientes.models import MovimientoPaciente, Paciente
 
 C = Paciente.Categoria
@@ -86,6 +92,7 @@ class Command(BaseCommand):
         with transaction.atomic():
             for pk, _rut, estado, previa, nueva in cambios:
                 Paciente.objects.filter(pk=pk).update(categoria=nueva)
+                sincronizar_categorias(Paciente.objects.get(pk=pk), catalogo)
                 MovimientoPaciente.objects.create(
                     paciente_id=pk,
                     usuario=None,

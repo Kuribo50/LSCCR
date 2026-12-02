@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.pacientes.models import MovimientoPaciente, Paciente, ProblemaPaciente
-from apps.pacientes.categorias import cargar_catalogo
+from apps.pacientes.categorias import cargar_catalogo, sincronizar_categorias
 from apps.pacientes.services import ESTADOS_FINALES, categorias_clinicas, separar_lineas_diagnostico
 
 MARCA_ALERTA = "varias categor"
@@ -93,6 +93,7 @@ class Command(BaseCommand):
         if MARCA_ALERTA in (paciente.alerta or "").lower():
             campos["alerta"] = ""
         Paciente.objects.filter(pk=paciente.pk).update(**campos)
+        sincronizar_categorias(Paciente.objects.get(pk=paciente.pk), catalogo)
         MovimientoPaciente.objects.create(
             paciente=paciente,
             usuario=None,

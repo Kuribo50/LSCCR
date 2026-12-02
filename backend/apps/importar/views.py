@@ -21,7 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.pacientes.exports import crear_excel_pacientes, excel_response
-from apps.pacientes.categorias import cargar_catalogo, categoria_principal
+from apps.pacientes.categorias import cargar_catalogo, catalogo_en_uso, categoria_principal, sincronizar_categorias
 from apps.pacientes.diagnosticos import registrar_diagnosticos
 from apps.pacientes.models import MovimientoPaciente, ObservacionPaciente, Paciente, ProblemaPaciente
 from apps.pacientes.services import (
@@ -861,7 +861,9 @@ def _problemas_conocidos(paciente: Paciente, catalogo: dict[str, str] | None = N
     return {"categorias": categorias, "textos": textos}
 
 
-def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importaciones: dict | None = None) -> dict:
+def _agregar_diagnosticos_recurrentes(
+    registros: list[dict], usuario, importaciones: dict | None = None, catalogo: dict[str, str] | None = None
+) -> dict:
     """Crea un problema por confirmar cuando un RUT que ya existe llega con otro problema.
 
     Un problema es nuevo si su categoría clínica no coincide con ninguna que el
@@ -873,7 +875,8 @@ def _agregar_diagnosticos_recurrentes(registros: list[dict], usuario, importacio
     movimientos: list[MovimientoPaciente] = []
     problemas_creados: list[ProblemaPaciente] = []
     conocidos: dict[int, dict] = {}
-    catalogo = cargar_catalogo()  # una sola lectura para todas las filas
+    if catalogo is None:
+        catalogo = cargar_catalogo()  # una sola lectura para todas las filas
     egresados: dict[int, Paciente] = {}
     diagnostico_original: dict[int, str] = {}
 
@@ -1114,6 +1117,7 @@ def _procesar_importacion_archivo(
                 importacion_previa.reemplazada_por = nuevas_importaciones.get(periodo)
                 importacion_previa.save(update_fields=["estado", "reemplazada_por"])
 
+        catalogo_categorias = cargar_catalogo()  # una sola lectura para las categorías de toda la carga
         pacientes_a_crear = resultado.get("pacientes", [])
         if pacientes_a_crear:
             import uuid as _uuid
@@ -1132,6 +1136,9 @@ def _procesar_importacion_archivo(
             for paciente in creados:
                 paciente.id_ccr = _id_ccr_desde_pk(paciente.pk)
             Paciente.objects.bulk_update(creados, ["id_ccr"], batch_size=200)
+            # El bulk_create no pasa por las señales: las categorías de los pacientes nuevos se sincronizan aquí.
+            for paciente in creados:
+                sincronizar_categorias(paciente, catalogo_categorias)
 
             movimientos_iniciales = []
             for paciente in creados:
@@ -1161,9 +1168,11 @@ def _procesar_importacion_archivo(
                 MovimientoPaciente.objects.bulk_create(movimientos_iniciales, batch_size=200)
             resultado["importados"] = len(creados)
 
-        efectos_diagnostico = _agregar_diagnosticos_recurrentes(
-            resultado.get("registros", []), request.user, importaciones=nuevas_importaciones
-        )
+        with catalogo_en_uso(catalogo_categorias):
+            efectos_diagnostico = _agregar_diagnosticos_recurrentes(
+                resultado.get("registros", []), request.user,
+                importaciones=nuevas_importaciones, catalogo=catalogo_categorias,
+            )
         efectos["diagnosticos"] = efectos_diagnostico["diagnosticos"]
         efectos["problemas"] = efectos_diagnostico["problemas"]
         efectos["movimientos"].extend(efectos_diagnostico["movimientos"])

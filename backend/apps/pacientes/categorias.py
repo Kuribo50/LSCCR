@@ -13,6 +13,8 @@ diagnóstico se clasifica en tres capas:
 """
 
 import unicodedata
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from django.db import transaction
@@ -215,6 +217,20 @@ def _categorias_derivadas(paciente: Paciente, catalogo: dict[str, str]) -> dict[
     return derivadas
 
 
+_CATALOGO_EN_USO: ContextVar[dict[str, str] | None] = ContextVar("catalogo_en_uso", default=None)
+
+
+@contextmanager
+def catalogo_en_uso(catalogo: dict[str, str]):
+    """Mientras dure el bloque, las sincronizaciones que no traen catálogo propio (por ejemplo las de
+    las señales al crear problemas) usan este y no vuelven a leerlo de la base."""
+    token = _CATALOGO_EN_USO.set(catalogo)
+    try:
+        yield catalogo
+    finally:
+        _CATALOGO_EN_USO.reset(token)
+
+
 def sincronizar_categorias(paciente: Paciente, catalogo: dict[str, str] | None = None) -> None:
     """Deja en `CategoriaPaciente` las categorías de los diagnósticos y problemas abiertos del paciente.
 
@@ -223,10 +239,20 @@ def sincronizar_categorias(paciente: Paciente, catalogo: dict[str, str] | None =
     PLANILLA a revisar. Nunca modifica `Paciente.categoria`.
     """
     if catalogo is None:
-        catalogo = cargar_catalogo()
+        en_uso = _CATALOGO_EN_USO.get()
+        catalogo = en_uso if en_uso is not None else cargar_catalogo()
     derivadas = _categorias_derivadas(paciente, catalogo)
     with transaction.atomic():
+        principal = str(paciente.categoria)
         existentes = {fila.categoria: fila for fila in CategoriaPaciente.objects.filter(paciente=paciente)}
+        for categoria, fila in list(existentes.items()):
+            if (
+                fila.origen == CategoriaPaciente.Origen.PLANILLA
+                and fila.motivo == MOTIVO_CATEGORIA_GUARDADA
+                and (categoria != principal or categoria in derivadas)
+            ):
+                fila.delete()
+                del existentes[categoria]
         for categoria, (revisar, motivo) in derivadas.items():
             fila = existentes.get(categoria)
             if fila is None:
@@ -239,7 +265,6 @@ def sincronizar_categorias(paciente: Paciente, catalogo: dict[str, str] | None =
         for categoria, fila in existentes.items():
             if fila.origen == CategoriaPaciente.Origen.DIAGNOSTICO and categoria not in derivadas:
                 fila.delete()
-        principal = str(paciente.categoria)
         if principal not in {_C.BORRADOR.value, _C.MAS65.value} and principal not in derivadas and principal not in existentes:
             CategoriaPaciente.objects.create(
                 paciente=paciente, categoria=principal, origen=CategoriaPaciente.Origen.PLANILLA,
