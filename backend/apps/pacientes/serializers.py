@@ -108,6 +108,8 @@ class PacienteSerializer(serializers.ModelSerializer):
     responsable_asignado = serializers.IntegerField(source="kine_asignado_id", read_only=True)
     responsable_nombre = serializers.CharField(source="kine_asignado.nombre", read_only=True)
     categoria_label = serializers.CharField(source="get_categoria_display", read_only=True)
+    # Todas las categorías del paciente (la principal es `categoria`); ordenadas como la planilla.
+    categorias = serializers.SerializerMethodField()
     dias_en_lista = serializers.SerializerMethodField()
     llamados_count = serializers.SerializerMethodField()
     inasistencias_count = serializers.SerializerMethodField()
@@ -138,6 +140,7 @@ class PacienteSerializer(serializers.ModelSerializer):
             "prioridad",
             "categoria",
             "categoria_label",
+            "categorias",
             "mayor_60",
             "kine_asignado",
             "kine_asignado_nombre",
@@ -222,6 +225,29 @@ class PacienteSerializer(serializers.ModelSerializer):
     def get_intentos_umbral(self, obj: Paciente) -> int | None:
         """Intentos sin respuesta que cambian el estado (None si no aplica)."""
         return umbral_intentos(obj.estado)
+
+    def get_categorias(self, obj: Paciente) -> list[dict]:
+        from .categorias import categorias_ordenadas  # import tardío: categorias importa modelos y servicios
+
+        filas = categorias_ordenadas(list(obj.categorias.all()))  # usa el prefetch de la vista
+        if not filas:
+            # Aún sin filas (antes del relleno): se comporta como si solo tuviera su categoría principal.
+            return [{
+                "categoria": str(obj.categoria),
+                "categoria_label": obj.get_categoria_display(),
+                "origen": "DIAGNOSTICO",
+                "a_revisar": False,
+            }]
+        etiquetas = dict(Paciente.Categoria.choices)
+        return [
+            {
+                "categoria": fila.categoria,
+                "categoria_label": etiquetas.get(fila.categoria, fila.categoria),
+                "origen": fila.origen,
+                "a_revisar": fila.a_revisar,
+            }
+            for fila in filas
+        ]
 
     def get_dias_en_lista(self, obj: Paciente) -> int:
         today = self.context.get("today") or date.today()

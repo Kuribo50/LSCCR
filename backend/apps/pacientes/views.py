@@ -2,7 +2,7 @@ import logging
 from datetime import date, datetime, timedelta
 
 from django.db import transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Case, Count, Exists, IntegerField, OuterRef, Q, Value, When
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from rest_framework import status, viewsets
@@ -17,6 +17,7 @@ from .historia import AGENDA_MOVIMIENTO_NOTAS, MOVIMIENTO_DE_CARGA, construir_hi
 from .exports import crear_excel_pacientes, excel_response, fecha_archivo_hoy
 from .models import (
     ActividadGrupal,
+    CategoriaPaciente,
     GrupoPacientes,
     MovimientoGrupo,
     InasistenciaPaciente,
@@ -109,6 +110,13 @@ ESTADOS_LISTA_ESPERA = [
 # cuando ya existe un RegistroAgendaPaciente equivalente.
 # Movimientos que genera una carga o importación (no una acción de una persona del equipo):
 # la actividad reciente los oculta salvo que se pidan con `incluir_cargas=1`.
+def _q_categorias(categorias):
+    """El paciente tiene alguna de estas categorías: la principal o una fila de CategoriaPaciente."""
+    return Q(categoria__in=categorias) | Exists(
+        CategoriaPaciente.objects.filter(paciente=OuterRef("pk"), categoria__in=categorias)
+    )
+
+
 def _q_iexact_varios(campo, valor):
     """Filtro sin distinguir mayusculas que acepta varios valores separados por coma."""
     filtro = Q()
@@ -127,7 +135,7 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
 
     queryset = (
         Paciente.objects.select_related("kine_asignado")
-        .prefetch_related("llamados", "inasistencias")
+        .prefetch_related("llamados", "inasistencias", "categorias")
         .all()
     )
 
@@ -385,7 +393,7 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         if categoria:
             # Acepta una categoria o varias separadas por coma (multiseleccion).
             categorias = [item.strip() for item in categoria.split(",") if item.strip()]
-            queryset = queryset.filter(categoria__in=categorias)
+            queryset = queryset.filter(_q_categorias(categorias))
         if sector_cesfam:
             queryset = queryset.filter(_q_iexact_varios("sector_cesfam", sector_cesfam))
         if sector_oficial:
@@ -466,7 +474,7 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             if prioridad_matches:
                 search_filter |= Q(prioridad__in=prioridad_matches)
             if categoria_matches:
-                search_filter |= Q(categoria__in=categoria_matches)
+                search_filter |= _q_categorias(categoria_matches)
             if estado_matches:
                 search_filter |= Q(estado__in=estado_matches)
             queryset = queryset.filter(search_filter)

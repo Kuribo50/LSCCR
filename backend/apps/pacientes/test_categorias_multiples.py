@@ -347,3 +347,73 @@ class RellenarCategoriasTests(TestCase):
         self.con_aviso.refresh_from_db()
         self.assertEqual(self.con_aviso.categoria, "LUMBAGOS")
         self.assertEqual(self.con_aviso.alerta, AVISO)
+
+
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APITestCase
+
+from apps.pacientes.categorias import categorias_ordenadas as _ordenar  # noqa: F401  (usado por el serializador)
+
+
+class CategoriasEnLaApiTests(APITestCase):
+    URL = "/api/pacientes/"
+
+    def setUp(self):
+        self.kine = crear_kine()
+        self.client.force_authenticate(self.kine)
+
+    def lista(self, **params):
+        respuesta = self.client.get(self.URL, params)
+        self.assertEqual(respuesta.status_code, 200, respuesta.data)
+        datos = respuesta.data["results"] if isinstance(respuesta.data, dict) else respuesta.data
+        return {fila["id"]: fila for fila in datos}
+
+    def con_filas(self, *categorias, **extra):
+        """Paciente sin las filas automáticas y con estas filas manuales."""
+        paciente = paciente_sin_filas(**extra)
+        for categoria in categorias:
+            CategoriaPaciente.objects.create(paciente=paciente, categoria=categoria, origen="MANUAL")
+        return paciente
+
+    def test_la_lista_incluye_las_categorias_ordenadas(self):
+        paciente = self.con_filas("SDT", "AATT")
+        fila = self.lista()[paciente.id]
+        self.assertEqual([c["categoria"] for c in fila["categorias"]], ["AATT", "SDT"])
+        primera = fila["categorias"][0]
+        self.assertEqual(set(primera), {"categoria", "categoria_label", "origen", "a_revisar"})
+        self.assertEqual((primera["categoria_label"], primera["origen"], primera["a_revisar"]), ("AATT", "MANUAL", False))
+
+    def test_filtra_por_cualquiera_de_sus_categorias(self):
+        paciente = self.con_filas("LUMBAGOS", "OA_MENOS65", categoria="LUMBAGOS")
+        self.assertIn(paciente.id, self.lista(categoria="OA_MENOS65"))
+        self.assertIn(paciente.id, self.lista(categoria="LUMBAGOS"))
+        self.assertNotIn(paciente.id, self.lista(categoria="SDT"))
+
+    def test_acepta_varias_categorias_separadas_por_coma(self):
+        paciente = self.con_filas("OA_MENOS65", categoria="LUMBAGOS")
+        self.assertIn(paciente.id, self.lista(categoria="SDT,OA_MENOS65"))
+
+    def test_un_paciente_sin_filas_aparece_por_su_categoria_principal(self):
+        paciente = paciente_sin_filas(categoria="HOMBROS")
+        self.assertIn(paciente.id, self.lista(categoria="HOMBROS"))
+        fila = self.lista()[paciente.id]
+        self.assertEqual(
+            fila["categorias"],
+            [{"categoria": "HOMBROS", "categoria_label": "Hombros", "origen": "DIAGNOSTICO", "a_revisar": False}],
+        )
+
+    def test_la_busqueda_por_etiqueta_encuentra_las_categorias_de_las_filas(self):
+        paciente = self.con_filas("OA_MENOS65", categoria="LUMBAGOS", diagnostico="LUMBAGO")
+        self.assertIn(paciente.id, self.lista(search="Artrosis"))
+
+    def test_las_consultas_de_la_lista_no_crecen_con_los_pacientes(self):
+        for rut in ("111111111", "222222222"):
+            self.con_filas("SDT", rut=rut)
+        with CaptureQueriesContext(connection) as con_dos:
+            self.lista()
+        for rut in ("333333333", "444444444", "555555555", "666666666"):
+            self.con_filas("SDT", rut=rut)
+        with CaptureQueriesContext(connection) as con_seis:
+            self.lista()
+        self.assertEqual(len(con_dos), len(con_seis))

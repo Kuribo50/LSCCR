@@ -106,9 +106,11 @@ class PacienteWorkflowTests(APITestCase):
         self.assertEqual(item["responsable_nombre"], self.kine.nombre)
 
     def test_filtro_categoria_acepta_varias_separadas_por_coma(self):
-        lumbago = self.crear_paciente(categoria=Paciente.Categoria.LUMBAGOS)
-        sdt = self.crear_paciente(categoria=Paciente.Categoria.SDT)
-        hombro = self.crear_paciente(categoria=Paciente.Categoria.HOMBROS)
+        # Cada paciente con un diagnóstico coherente con su categoría: el filtro cuenta todas las
+        # categorías de un paciente, y la de su diagnóstico es una de ellas.
+        lumbago = self.crear_paciente(categoria=Paciente.Categoria.LUMBAGOS, diagnostico="Lumbago")
+        sdt = self.crear_paciente(categoria=Paciente.Categoria.SDT, diagnostico="SD DOLOROSO TRAUMÁTICO")
+        hombro = self.crear_paciente(categoria=Paciente.Categoria.HOMBROS, diagnostico="HOMBRO DOLOROSO")
 
         response = self.client.get("/api/pacientes/", {"categoria": "LUMBAGOS,SDT"})
 
