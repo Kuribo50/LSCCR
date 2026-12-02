@@ -7,8 +7,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.pacientes.categorias import ORDEN_CATEGORIAS
 from apps.pacientes.exports import excel_response, sanitizar_celda_excel
-from apps.pacientes.models import Paciente
+from apps.pacientes.models import CategoriaPaciente, Paciente
 from apps.pacientes.services import ESTADOS_FINALES
 from apps.usuarios.models import Usuario
 from apps.usuarios.permissions import BloqueaMedicoMixin
@@ -163,6 +164,29 @@ def distribucion_por_choice(queryset, campo, choices, key):
     return [
         {key: valor, "label": label, "total": conteos.get(valor, 0)}
         for valor, label in choices
+    ]
+
+
+def distribucion_por_categoria(queryset):
+    """Pacientes distintos por categoría, en el orden de la planilla.
+
+    Un paciente cuenta en todas sus categorías (por eso la suma puede superar el total de
+    pacientes); si aún no tiene filas, cuenta en su categoría principal. "Mayor o igual 65" solo
+    aparece si todavía quedan pacientes con ese valor.
+    """
+    conteos = {
+        item["categoria"]: item["total"]
+        for item in CategoriaPaciente.objects.filter(paciente__in=queryset)
+        .values("categoria")
+        .annotate(total=Count("paciente", distinct=True))
+    }
+    for item in queryset.filter(categorias__isnull=True).values("categoria").annotate(total=Count("id")):
+        conteos[item["categoria"]] = conteos.get(item["categoria"], 0) + item["total"]
+    etiquetas = dict(Paciente.Categoria.choices)
+    valores = list(ORDEN_CATEGORIAS) + ([Paciente.Categoria.MAS65.value] if conteos.get(Paciente.Categoria.MAS65.value) else [])
+    return [
+        {"categoria": valor, "label": etiquetas.get(valor, valor), "total": conteos.get(valor, 0)}
+        for valor in valores
     ]
 
 
@@ -335,9 +359,8 @@ class ResumenReporteView(BloqueaMedicoMixin, APIView):
                 "por_prioridad": distribucion_por_choice(
                     corte, "prioridad", Paciente.Prioridad.choices, "prioridad"
                 ),
-                "por_categoria": distribucion_por_choice(
-                    corte, "categoria", Paciente.Categoria.choices, "categoria"
-                ),
+                "por_categoria": distribucion_por_categoria(corte),
+                "por_categoria_total_pacientes": corte.count(),
                 "por_sector_cesfam": distribucion_por_texto(
                     corte, "sector_cesfam", "sector_cesfam"
                 ),
