@@ -21,7 +21,8 @@ import type {
   Paciente,
   Usuario,
 } from "@/lib/types";
-import { CATEGORIA_LABELS, ESTADO_LABELS } from "@/lib/types";
+import { categoriasDe } from "@/lib/categorias";
+import { ESTADO_LABELS } from "@/lib/types";
 import { formatearRut } from "@/lib/rut";
 import {
   calcularDiasDesde,
@@ -436,7 +437,15 @@ export default function FichaPaciente({
                   <span className="h-3 w-px bg-slate-200 dark:bg-ink-black-600" aria-hidden="true" />
                   <span className={paciente.edad > 0 ? "font-bold text-slate-900 dark:text-ink-black-50" : "font-medium text-slate-500 dark:text-slate-400"}>{edadTexto}</span>
                   <span className="h-3 w-px bg-slate-200 dark:bg-ink-black-600" aria-hidden="true" />
-                  <span className="font-semibold">{CATEGORIA_LABELS[paciente.categoria]}</span>
+                  <span className="font-semibold">
+                    {categoriasDe(paciente).map((c, i) => (
+                      <span key={c.categoria}>
+                        {i > 0 && ", "}
+                        {c.categoria_label}
+                        {c.a_revisar && <span aria-label="por revisar" title="Categoría por revisar" className="ml-0.5 text-amber-500">●</span>}
+                      </span>
+                    ))}
+                  </span>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
                   <BadgeEstado estado={paciente.estado} />

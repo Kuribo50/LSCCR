@@ -8,7 +8,7 @@ const admin = { id: 4, rol: "ADMIN" as Rol };
 function linea(extra: Partial<LineaDiagnostico> = {}): LineaDiagnostico {
   return {
     tipo: "INGRESO",
-    diagnostico: ["GONARTROSIS"],
+    diagnostico: [{ texto: "GONARTROSIS", categoria: "OA_MENOS65", categoria_label: "Artrosis", a_revisar: false }],
     categoria: "OA_MENOS65",
     categoria_label: "OA menor 65",
     fecha_derivacion: "2026-02-05",

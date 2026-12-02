@@ -550,7 +550,17 @@ export default function EstadisticasPage() {
           <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
             <DistributionCard title="Resumen del corte por estado" items={resumen.por_estado} labelKey="label" />
             <DistributionCard title="Prioridad operativa" items={resumen.por_prioridad} labelKey="label" />
-            <DistributionCard title="Categoría" items={resumen.por_categoria} labelKey="label" />
+            <DistributionCard
+              title="Categoría"
+              items={resumen.por_categoria}
+              labelKey="label"
+              nota={
+                resumen.por_categoria_total_pacientes !== undefined &&
+                resumen.por_categoria.reduce((suma, item) => suma + item.total, 0) > resumen.por_categoria_total_pacientes
+                  ? `Un paciente cuenta en cada una de sus categorías: ${formatNumber(resumen.por_categoria_total_pacientes)} pacientes en total.`
+                  : undefined
+              }
+            />
           </section>
 
           <section className="grid grid-cols-1 gap-5 xl:grid-cols-3">
@@ -660,15 +670,18 @@ function DistributionCard<T extends { total: number }>({
   title,
   items,
   labelKey,
+  nota,
 }: {
   title: string;
   items: T[];
   labelKey: keyof T;
+  nota?: string;
 }) {
   const visibles = items.filter((item) => item.total > 0);
   return (
     <section className={`${PANEL_SURFACE} p-5`}>
       <h2 className="text-base font-black text-slate-900 dark:text-white">{title}</h2>
+      {nota && <p className="mt-1 text-xs font-medium text-slate-500 dark:text-ink-black-300">{nota}</p>}
       <div className="mt-4 space-y-2">
         {visibles.length > 0 ? (
           visibles.map((item, index) => (

@@ -63,6 +63,8 @@ export interface Paciente {
   prioridad: Prioridad;
   categoria: Categoria;
   categoria_label?: string;
+  /** Todas las categorías del paciente, en el orden de la planilla (la API siempre las envía). */
+  categorias?: CategoriaDePaciente[];
   mayor_60: boolean;
   kine_asignado: number | null;
   kine_asignado_nombre: string | null;
@@ -343,6 +345,8 @@ export interface ReporteResumenMensual {
   por_estado: { estado: string; label: string; total: number }[];
   por_prioridad: { prioridad: string; label: string; total: number }[];
   por_categoria: { categoria: string; label: string; total: number }[];
+  /** Pacientes distintos del corte: la suma de `por_categoria` puede superarlo (un paciente cuenta en cada categoría). */
+  por_categoria_total_pacientes?: number;
   por_sector_cesfam?: { sector_cesfam: string; label: string; total: number }[];
   por_sector_oficial?: { sector_oficial: string; label: string; total: number }[];
   por_diagnostico?: { diagnostico: string; label: string; total: number }[];
@@ -1005,12 +1009,28 @@ export interface ProblemaPaciente {
   dias_espera: number;
 }
 
+/** Una categoría del paciente; `a_revisar` marca las que el equipo aún debe confirmar. */
+export interface CategoriaDePaciente {
+  categoria: Categoria;
+  categoria_label: string;
+  origen: "DIAGNOSTICO" | "PLANILLA" | "MANUAL";
+  a_revisar: boolean;
+}
+
+/** Una línea del diagnóstico con la categoría que le corresponde. */
+export interface DiagnosticoLinea {
+  texto: string;
+  categoria: string;
+  categoria_label: string;
+  a_revisar: boolean;
+}
+
 export type TipoIngreso = "INGRESO" | "REINGRESO" | "OTRA_DERIVACION";
 
 /** Una línea de la lista de diagnósticos de la ficha. Espejo de `GET /pacientes/<id>/diagnosticos/`. */
 export interface LineaDiagnostico {
   tipo: TipoIngreso;
-  diagnostico: string[];
+  diagnostico: DiagnosticoLinea[];
   categoria: string;
   categoria_label: string;
   fecha_derivacion: string | null;

@@ -1,4 +1,4 @@
-import type { Categoria } from "@/lib/types";
+import { CATEGORIA_LABELS, type Categoria, type CategoriaDePaciente, type Paciente } from "@/lib/types";
 
 /** Orden de las categorías: el de las hojas de la planilla del equipo. "Mayor 65" ya no es una categoría. */
 export const ORDEN_CATEGORIAS: Categoria[] = [
@@ -24,4 +24,39 @@ export function ordenarCategorias<T extends string>(categorias: T[]): T[] {
     return indice === -1 ? ORDEN_CATEGORIAS.length : indice;
   };
   return [...new Set(categorias)].sort((a, b) => posicion(a) - posicion(b));
+}
+
+type CategoriasDePaciente = Pick<Paciente, "categoria" | "categoria_label" | "categorias">;
+
+/** Categorías del paciente en el orden de la planilla; sin filas, su categoría principal. */
+export function categoriasDe(paciente: CategoriasDePaciente): CategoriaDePaciente[] {
+  const filas = paciente.categorias ?? [];
+  if (filas.length === 0) {
+    return [
+      {
+        categoria: paciente.categoria,
+        categoria_label: paciente.categoria_label ?? CATEGORIA_LABELS[paciente.categoria] ?? paciente.categoria,
+        origen: "MANUAL",
+        a_revisar: false,
+      },
+    ];
+  }
+  const orden = ordenarCategorias(filas.map((f) => f.categoria));
+  return orden.map((categoria) => filas.find((f) => f.categoria === categoria)!);
+}
+
+/** Si el paciente tiene alguna de las categorías elegidas; sin selección pasan todos. */
+export function tieneCategoria(paciente: CategoriasDePaciente, elegidas: string[]): boolean {
+  if (elegidas.length === 0) return true;
+  return categoriasDe(paciente).some((c) => elegidas.includes(c.categoria));
+}
+
+/** Para una celda compacta: la primera categoría, cuántas más tiene y si alguna está por revisar. */
+export function resumenCategorias(paciente: CategoriasDePaciente): { principal: string; otras: number; aRevisar: boolean } {
+  const categorias = categoriasDe(paciente);
+  return {
+    principal: categorias[0].categoria_label,
+    otras: categorias.length - 1,
+    aRevisar: categorias.some((c) => c.a_revisar),
+  };
 }

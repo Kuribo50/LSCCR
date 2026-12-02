@@ -91,7 +91,7 @@ export default function DiagnosticosPaciente({
       return;
     }
     setNotas("");
-    setDiagnostico(linea.diagnostico[0] ?? "");
+    setDiagnostico(linea.diagnostico[0]?.texto ?? "");
     setCategoria(linea.categoria as Categoria);
     setFormulario({ id: linea.problema_id, accion });
   };
@@ -129,16 +129,22 @@ export default function DiagnosticosPaciente({
                     {linea.estado_label}
                   </span>
                 )}
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-ink-black-300">{linea.categoria_label}</span>
               </div>
 
               <div className="mt-1 space-y-0.5">
                 {linea.diagnostico.length === 0 ? (
                   <p className="text-[15px] font-extrabold text-slate-400 dark:text-ink-black-400">Sin dato</p>
                 ) : (
-                  linea.diagnostico.map((texto) => (
-                    <p key={texto} className="break-words text-[15px] font-extrabold leading-snug text-slate-900 dark:text-ink-black-50">
-                      {texto}
+                  linea.diagnostico.map((diagnostico) => (
+                    <p key={diagnostico.texto} className="break-words text-[15px] font-extrabold leading-snug text-slate-900 dark:text-ink-black-50">
+                      {diagnostico.texto}{" "}
+                      <span
+                        title={diagnostico.a_revisar ? "Categoría provisoria: falta confirmarla" : undefined}
+                        className="align-middle text-[11px] font-semibold text-slate-500 dark:text-ink-black-300"
+                      >
+                        {diagnostico.categoria_label}
+                        {diagnostico.a_revisar && <span aria-label="por revisar" className="ml-1 text-amber-500">●</span>}
+                      </span>
                     </p>
                   ))
                 )}

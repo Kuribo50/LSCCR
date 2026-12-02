@@ -40,6 +40,7 @@ import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/errors";
 import { usePersistentTableState } from "@/lib/tables/usePersistentTableState";
 import { useAPI, unwrapResults } from "@/lib/swr";
+import { categoriasDe, tieneCategoria } from "@/lib/categorias";
 import type { Categoria, Estado, Paciente, PaginatedResponse, Prioridad, RiesgoNivel } from "@/lib/types";
 import { CATEGORIA_LABELS, ESTADO_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import {
@@ -527,7 +528,7 @@ export default function ListaEsperaPage() {
         (prioridad) => pacientes.some((paciente) => paciente.prioridad === prioridad),
       ),
       categorias: (Object.keys(CATEGORIA_LABELS) as Categoria[]).filter(
-        (categoria) => pacientes.some((paciente) => paciente.categoria === categoria),
+        (categoria) => pacientes.some((paciente) => tieneCategoria(paciente, [categoria])),
       ),
       sectoresCesfam: Array.from(sectoresCesfam).sort((a, b) => a.localeCompare(b, "es")),
       sectoresOficiales: Array.from(sectoresOficiales).sort((a, b) => a.localeCompare(b, "es")),
@@ -562,7 +563,7 @@ export default function ListaEsperaPage() {
         // aplica busqueda global, filtros por columna, orden y visibilidad.
         if (fueraDeFiltro(quickFilters.estado, paciente.estado)) return false;
         if (fueraDeFiltro(quickFilters.prioridad, paciente.prioridad)) return false;
-        if (fueraDeFiltro(quickFilters.categoria, paciente.categoria)) return false;
+        if (!tieneCategoria(paciente, quickFilters.categoria)) return false;
         if (fueraDeFiltro(quickFilters.sector_cesfam, paciente.sector_cesfam)) return false;
         if (fueraDeFiltro(quickFilters.sector_oficial, paciente.sector_oficial)) return false;
         if (fueraDeFiltro(quickFilters.responsable, claveResponsable(paciente))) return false;
@@ -814,13 +815,28 @@ export default function ListaEsperaPage() {
         minSize: 120,
         meta: { label: "Categoría", filterable: true } satisfies ColumnMeta,
         cell: (info) => {
-          const tono = TONO_CATEGORIA[info.row.original.patient.categoria];
+          const paciente = info.row.original.patient;
+          const [primera, ...otras] = categoriasDe(paciente);
+          const tono = TONO_CATEGORIA[primera.categoria];
           return (
-            <span
-              className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-md border px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:text-ink-black-100 ${tono?.bg ?? ""} ${tono?.border ?? "border-slate-200"}`}
-            >
-              <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${tono?.dot ?? "bg-slate-400"}`} />
-              <span className="truncate">{CATEGORIA_LABELS[info.row.original.patient.categoria] ?? info.getValue()}</span>
+            <span className="inline-flex max-w-full items-center gap-1">
+              <span
+                className={`inline-flex min-w-0 items-center gap-1.5 truncate rounded-md border px-2 py-0.5 text-[11px] font-bold text-slate-800 dark:text-ink-black-100 ${tono?.bg ?? ""} ${tono?.border ?? "border-slate-200"}`}
+              >
+                <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${tono?.dot ?? "bg-slate-400"}`} />
+                <span className="truncate">{primera.categoria_label || info.getValue()}</span>
+              </span>
+              {otras.length > 0 && (
+                <span
+                  title={otras.map((c) => c.categoria_label).join(", ")}
+                  className="shrink-0 text-[11px] font-bold text-slate-500 dark:text-ink-black-300"
+                >
+                  +{otras.length}
+                </span>
+              )}
+              {[primera, ...otras].some((c) => c.a_revisar) && (
+                <span aria-label="categoría por revisar" title="Categoría por revisar" className="shrink-0 text-amber-500">●</span>
+              )}
             </span>
           );
         },
@@ -913,8 +929,12 @@ export default function ListaEsperaPage() {
   const filtroPrioridadAlta = quickFilters.prioridad.length === 1 && quickFilters.prioridad[0] === "ALTA";
   const columnaRiesgo = table.getColumn("riesgoLabel");
   const filtroRiesgoAlto = JSON.stringify(columnaRiesgo?.getFilterValue() ?? []) === JSON.stringify(["Alto"]);
+  // Un paciente cuenta en cada una de sus categorías.
   const categoriasConConteo = Array.from(
-    pacientes.reduce((mapa, p) => mapa.set(p.categoria, (mapa.get(p.categoria) ?? 0) + 1), new Map<Categoria, number>()),
+    pacientes.reduce((mapa, p) => {
+      categoriasDe(p).forEach((c) => mapa.set(c.categoria, (mapa.get(c.categoria) ?? 0) + 1));
+      return mapa;
+    }, new Map<Categoria, number>()),
   ).sort((a, b) => b[1] - a[1]);
   // Cantidad de pacientes por valor, para mostrar en los desplegables de filtro.
   const conteo = (campo: "estado" | "prioridad" | "sector_cesfam" | "sector_oficial" | "responsable", valor: string) =>

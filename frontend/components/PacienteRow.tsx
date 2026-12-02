@@ -2,11 +2,9 @@
 import { formatearRut } from "@/lib/rut";
 import { calcularDiasDesde, toCapitalizedWords } from "@/lib/utils";
 
+import { resumenCategorias } from "@/lib/categorias";
 import type { Paciente, Usuario } from "@/lib/types";
-import {
-  CATEGORIA_LABELS,
-  getKineColor,
-} from "@/lib/types";
+import { getKineColor } from "@/lib/types";
 import BadgePrioridad from "./BadgePrioridad";
 import BadgeEstado from "./BadgeEstado";
 import BadgeDias from "./BadgeDias";
@@ -115,7 +113,15 @@ export default function PacienteRow({
         <BadgePrioridad prioridad={paciente.prioridad} />
       </td>
       <td className="border-r border-slate-100 px-4 py-3 text-slate-600 dark:border-[#262626] dark:text-ink-black-200">
-        {toCapitalizedWords(CATEGORIA_LABELS[paciente.categoria] ?? paciente.categoria)}
+        {(() => {
+          const { principal, otras } = resumenCategorias(paciente);
+          return (
+            <>
+              {toCapitalizedWords(principal)}
+              {otras > 0 && <span className="ml-1 text-[11px] font-bold text-slate-500">+{otras}</span>}
+            </>
+          );
+        })()}
       </td>
       <td className="border-r border-slate-100 px-4 py-3 dark:border-[#262626]">
         <div className="flex items-center gap-2">
