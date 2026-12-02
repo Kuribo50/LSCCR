@@ -15,8 +15,10 @@ diagnóstico se clasifica en tres capas:
 import unicodedata
 from dataclasses import dataclass
 
-from .models import DiagnosticoCatalogo, Paciente
-from .services import categoria_por_diagnostico
+from django.db import transaction
+
+from .models import CategoriaPaciente, DiagnosticoCatalogo, Paciente
+from .services import ESTADOS_PROBLEMA_ABIERTOS, categoria_por_diagnostico
 
 _C = Paciente.Categoria
 
@@ -169,3 +171,77 @@ def leer_tabla_categorias(ruta: str) -> dict[str, str]:
     if desconocidas:
         raise CommandError("Hoja destino desconocida en la tabla: " + ", ".join(sorted(desconocidas)))
     return tabla
+
+
+_MOTIVOS = {
+    "REGLAS": "Coincidencia parcial con el diagnóstico (reglas)",
+    "POR_DEFECTO": "Diagnóstico fuera de la tabla de categorías",
+}
+MOTIVO_CATEGORIA_GUARDADA = "La categoría guardada no coincide con el diagnóstico"
+
+
+def categorias_ordenadas(filas) -> list:
+    """Ordena objetos con atributo `categoria` según `ORDEN_CATEGORIAS` (las desconocidas, al final)."""
+
+    def posicion(fila) -> int:
+        try:
+            return ORDEN_CATEGORIAS.index(fila.categoria)
+        except ValueError:
+            return len(ORDEN_CATEGORIAS)
+
+    return sorted(filas, key=posicion)
+
+
+def _categorias_derivadas(paciente: Paciente, catalogo: dict[str, str]) -> dict[str, tuple[bool, str]]:
+    """`{categoría: (a_revisar, motivo)}` de las líneas del diagnóstico y de los problemas abiertos."""
+    derivadas: dict[str, tuple[bool, str]] = {}
+
+    def sumar(categoria: str, revisar: bool, motivo: str) -> None:
+        previa = derivadas.get(categoria)
+        if previa is None:
+            derivadas[categoria] = (revisar, motivo)
+        elif previa[0] and not revisar:
+            # Si otra línea sí la confirma el catálogo, la categoría no queda a revisar.
+            derivadas[categoria] = (False, "")
+
+    for clasificacion in _clasificar_lineas(paciente.diagnostico, catalogo):
+        if clasificacion.fuente == "VACIO":
+            continue
+        sumar(clasificacion.categoria, a_revisar(clasificacion), _MOTIVOS.get(clasificacion.fuente, ""))
+    for problema in paciente.problemas.filter(estado__in=ESTADOS_PROBLEMA_ABIERTOS).exclude(
+        categoria=_C.BORRADOR.value
+    ):
+        sumar(problema.categoria, False, "")
+    return derivadas
+
+
+def sincronizar_categorias(paciente: Paciente, catalogo: dict[str, str] | None = None) -> None:
+    """Deja en `CategoriaPaciente` las categorías de los diagnósticos y problemas abiertos del paciente.
+
+    Solo crea, actualiza y borra filas de origen DIAGNOSTICO; las PLANILLA y MANUAL no se tocan
+    ni se duplican. Si la categoría principal guardada no sale del diagnóstico, se agrega como fila
+    PLANILLA a revisar. Nunca modifica `Paciente.categoria`.
+    """
+    if catalogo is None:
+        catalogo = cargar_catalogo()
+    derivadas = _categorias_derivadas(paciente, catalogo)
+    with transaction.atomic():
+        existentes = {fila.categoria: fila for fila in CategoriaPaciente.objects.filter(paciente=paciente)}
+        for categoria, (revisar, motivo) in derivadas.items():
+            fila = existentes.get(categoria)
+            if fila is None:
+                CategoriaPaciente.objects.create(
+                    paciente=paciente, categoria=categoria, origen=CategoriaPaciente.Origen.DIAGNOSTICO,
+                    a_revisar=revisar, motivo=motivo,
+                )
+            elif fila.origen == CategoriaPaciente.Origen.DIAGNOSTICO and (fila.a_revisar, fila.motivo) != (revisar, motivo):
+                CategoriaPaciente.objects.filter(pk=fila.pk).update(a_revisar=revisar, motivo=motivo)
+        for categoria, fila in existentes.items():
+            if fila.origen == CategoriaPaciente.Origen.DIAGNOSTICO and categoria not in derivadas:
+                fila.delete()
+        principal = str(paciente.categoria)
+        if principal not in {_C.BORRADOR.value, _C.MAS65.value} and principal not in derivadas and principal not in existentes:
+            CategoriaPaciente.objects.create(
+                paciente=paciente, categoria=principal, origen=CategoriaPaciente.Origen.PLANILLA,
+                a_revisar=True, motivo=MOTIVO_CATEGORIA_GUARDADA,
+            )
