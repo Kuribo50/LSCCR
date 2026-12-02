@@ -280,3 +280,70 @@ class ComandosYCategoriasTests(TestCase):
         paciente.refresh_from_db()
         self.assertEqual(paciente.categoria, "NEURO_PRIORITARIOS")
         self.assertEqual(set(filas_de(paciente)), {"NEURO_PRIORITARIOS"})
+
+
+from apps.pacientes.categorias import categorias_del_aviso
+
+AVISO = "Aparece en varias categorías de la planilla (Artrosis, Otros neuros): confirmar la categoría."
+
+
+class CategoriasDelAvisoTests(SimpleTestCase):
+    def test_traduce_los_nombres_del_aviso(self):
+        self.assertEqual(categorias_del_aviso(AVISO), (["OA_MENOS65", "OTROS_NEUROS"], []))
+
+    def test_los_desconocidos_salen_aparte(self):
+        texto = "Aparece en varias categorías de la planilla (Hombros, XYZ, SDT): confirmar."
+        self.assertEqual(categorias_del_aviso(texto), (["HOMBROS", "SDT"], ["XYZ"]))
+
+    def test_acepta_los_alias_antiguos_y_sin_repetir(self):
+        texto = "Aparece en varias categorías de la planilla (OA menor 65, Artrosis, Neuro prioritarios): x"
+        self.assertEqual(categorias_del_aviso(texto), (["OA_MENOS65", "NEURO_PRIORITARIOS"], []))
+
+    def test_sin_aviso_o_vacio(self):
+        for texto in ("", None, "Otra alerta cualquiera (Artrosis)", "Aparece en varias categorías sin lista"):
+            self.assertEqual(categorias_del_aviso(texto), ([], []))
+
+
+class RellenarCategoriasTests(TestCase):
+    def setUp(self):
+        DiagnosticoCatalogo.objects.create(diagnostico="LUMBAGO", categoria="LUMBAGOS")
+        self.con_aviso = crear_paciente(rut="111111111", diagnostico="LUMBAGO", categoria="LUMBAGOS", alerta=AVISO)
+        self.sin_filas = crear_paciente(rut="222222222", diagnostico="LUMBAGO", categoria="LUMBAGOS")
+        self.sin_filas.categorias.all().delete()  # como estaban antes del relleno inicial
+
+    def correr(self, *args):
+        salida = StringIO()
+        call_command("rellenar_categorias", *args, stdout=salida)
+        return salida.getvalue()
+
+    def test_simulacion_no_escribe_y_cuenta(self):
+        antes = CategoriaPaciente.objects.count()
+        salida = self.correr()
+        self.assertEqual(CategoriaPaciente.objects.count(), antes)
+        self.assertIn("Pacientes recorridos: 2", salida)
+        self.assertIn("PLANILLA 2", salida)
+
+    def test_aplicar_rellena_y_agrega_las_categorias_del_aviso(self):
+        self.correr("--aplicar")
+        filas = filas_de(self.con_aviso)
+        self.assertEqual(set(filas), {"LUMBAGOS", "OA_MENOS65", "OTROS_NEUROS"})
+        self.assertEqual(filas["LUMBAGOS"].origen, "DIAGNOSTICO")
+        for categoria in ("OA_MENOS65", "OTROS_NEUROS"):
+            self.assertEqual(filas[categoria].origen, "PLANILLA")
+            self.assertTrue(filas[categoria].a_revisar)
+            self.assertEqual(filas[categoria].motivo, "Aparece en varias hojas de la planilla")
+        self.assertEqual(set(filas_de(self.sin_filas)), {"LUMBAGOS"})
+
+    def test_segunda_ejecucion_no_cambia_nada(self):
+        self.correr("--aplicar")
+        antes = sorted(CategoriaPaciente.objects.values_list("id", "paciente_id", "categoria", "origen"))
+        salida = self.correr("--aplicar")
+        despues = sorted(CategoriaPaciente.objects.values_list("id", "paciente_id", "categoria", "origen"))
+        self.assertEqual(antes, despues)
+        self.assertIn("Filas nuevas: DIAGNOSTICO 0, PLANILLA 0", salida)
+
+    def test_no_modifica_ni_la_categoria_ni_el_aviso(self):
+        self.correr("--aplicar")
+        self.con_aviso.refresh_from_db()
+        self.assertEqual(self.con_aviso.categoria, "LUMBAGOS")
+        self.assertEqual(self.con_aviso.alerta, AVISO)

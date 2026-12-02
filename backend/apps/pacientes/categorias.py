@@ -12,6 +12,7 @@ diagnóstico se clasifica en tres capas:
    marca "a revisar". Una línea vacía queda `BORRADOR` (`VACIO`).
 """
 
+import re
 import unicodedata
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -270,3 +271,40 @@ def sincronizar_categorias(paciente: Paciente, catalogo: dict[str, str] | None =
                 paciente=paciente, categoria=principal, origen=CategoriaPaciente.Origen.PLANILLA,
                 a_revisar=True, motivo=MOTIVO_CATEGORIA_GUARDADA,
             )
+
+
+MOTIVO_AVISO_PLANILLA = "Aparece en varias hojas de la planilla"
+
+
+def _nombres_de_categoria() -> dict[str, str]:
+    """Nombre normalizado -> categoría: etiquetas actuales, hojas de la planilla y alias antiguos."""
+    nombres = {normalizar_diagnostico(etiqueta): valor for valor, etiqueta in Paciente.Categoria.choices}
+    nombres.update(HOJA_A_CATEGORIA)
+    nombres["OA MENOR 65"] = _C.OA_MENOS65.value
+    return nombres
+
+
+def categorias_del_aviso(texto) -> tuple[list[str], list[str]]:
+    """Categorías que nombra el aviso "Aparece en varias categorías de la planilla (A, B): …".
+
+    Devuelve (categorías reconocidas, sin repetir y en orden; nombres que no se reconocen).
+    Sin ese aviso o sin la lista entre paréntesis devuelve ([], []).
+    """
+    texto = str(texto or "")
+    if "varias categor" not in texto.lower():
+        return [], []
+    coincidencia = re.search(r"\(([^)]*)\)", texto)
+    if not coincidencia:
+        return [], []
+    nombres = _nombres_de_categoria()
+    reconocidas: list[str] = []
+    desconocidas: list[str] = []
+    for nombre in (parte.strip() for parte in coincidencia.group(1).split(",")):
+        if not nombre:
+            continue
+        categoria = nombres.get(normalizar_diagnostico(nombre))
+        if categoria is None:
+            desconocidas.append(nombre)
+        elif categoria not in reconocidas:
+            reconocidas.append(categoria)
+    return reconocidas, desconocidas
