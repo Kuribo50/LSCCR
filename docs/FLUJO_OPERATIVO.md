@@ -231,6 +231,28 @@ Al importar, la categoria sale del diagnostico (catalogo y reglas). Una columna 
 con "Mayor o igual 65" se trata como dato de edad, y se aceptan los nombres de hoja de la
 planilla (Artrosis, Hombro doloroso, Otros neuromusculares, Neuro prioritarios).
 
+### Varias categorias por paciente (Fase 2)
+
+Un paciente puede tener varias categorias, una por cada linea de su diagnostico (y por cada
+problema adicional). Se guardan en `CategoriaPaciente` (paciente, categoria, origen
+DIAGNOSTICO / PLANILLA / MANUAL, `a_revisar`, motivo). `Paciente.categoria` sigue siendo la
+categoria principal y nunca la modifica la sincronizacion (`sincronizar_categorias`).
+
+- Se sincronizan solas al crear el paciente, al cambiar el diagnostico y al crear, editar o
+  borrar un problema; el importador y los comandos que usan `update()` las sincronizan de forma
+  explicita.
+- Un paciente sin filas se lee con su categoria principal.
+- La lista de espera, la ficha, el filtro, la busqueda y el reporte cuentan al paciente en
+  todas sus categorias (por eso la suma del reporte puede superar el total de pacientes, y la
+  pantalla de estadisticas lo avisa).
+- En la ficha, cada linea del diagnostico muestra su propia categoria; un punto ambar marca la
+  que es provisoria (`a_revisar`).
+- Las categorias que la planilla trae distintas de las del diagnostico quedan como filas
+  PLANILLA "a revisar".
+- Comando `manage.py rellenar_categorias [--aplicar]`: rellena las categorias de los pacientes
+  existentes. Simula por defecto (en una transaccion que se deshace) y es repetible. Hay que
+  correr antes `manage.py migrate` (migracion `0028`).
+
 ## Telefonos
 
 Las planillas de derivacion del CESFAM no traen telefono, y sin telefono el
