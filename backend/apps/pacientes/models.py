@@ -553,3 +553,33 @@ class ProblemaPaciente(models.Model):
 
     def __str__(self):
         return f"{self.paciente_id}: {self.diagnostico} ({self.estado})"
+
+
+class CategoriaPaciente(models.Model):
+    """Una categoría de un paciente: un paciente puede tener varias (una por diagnóstico).
+
+    `Paciente.categoria` sigue siendo la categoría principal; esta tabla guarda todas.
+    Las filas de origen DIAGNOSTICO las mantiene `categorias.sincronizar_categorias`;
+    las de origen PLANILLA o MANUAL nunca se borran ni se duplican al sincronizar.
+    """
+
+    class Origen(models.TextChoices):
+        DIAGNOSTICO = "DIAGNOSTICO", "Diagnóstico"
+        PLANILLA = "PLANILLA", "Planilla"
+        MANUAL = "MANUAL", "Manual"
+
+    paciente = models.ForeignKey(Paciente, related_name="categorias", on_delete=models.CASCADE)
+    categoria = models.CharField(max_length=20, choices=Paciente.Categoria.choices)
+    origen = models.CharField(max_length=20, choices=Origen.choices, default=Origen.DIAGNOSTICO)
+    a_revisar = models.BooleanField(default=False)
+    motivo = models.CharField(max_length=200, blank=True, default="")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+        constraints = [
+            models.UniqueConstraint(fields=["paciente", "categoria"], name="categoria_unica_por_paciente"),
+        ]
+
+    def __str__(self):
+        return f"{self.paciente_id}: {self.categoria} ({self.origen})"
