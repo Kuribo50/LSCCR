@@ -70,6 +70,7 @@ from .services import (
     prioridad_normalizada,
     validar_transicion_estado,
 )
+from .categorias import cargar_catalogo
 from .ingresos import construir_ingresos
 from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
 from .lugares import registrar_lugar
@@ -532,7 +533,7 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
         paciente = self.get_object()
         movimientos = MovimientoPaciente.objects.filter(paciente=paciente).select_related("usuario")
         problemas = paciente.problemas.select_related("kine_asignado")
-        lineas = construir_ingresos(paciente, movimientos, problemas)
+        lineas = construir_ingresos(paciente, movimientos, problemas, catalogo=cargar_catalogo())
         for linea in lineas:
             for campo in ("fecha_derivacion", "fecha_ingreso", "fecha_egreso"):
                 linea[campo] = linea[campo].isoformat() if linea[campo] else None

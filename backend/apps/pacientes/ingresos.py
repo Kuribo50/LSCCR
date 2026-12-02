@@ -10,6 +10,7 @@ from datetime import date, datetime
 
 from django.utils import timezone
 
+from .categorias import a_revisar, clasificar_linea
 from .models import Paciente, ProblemaPaciente
 from .services import ESTADOS_FINALES
 
@@ -65,13 +66,26 @@ def _ciclos(movimientos) -> list[dict]:
     return ciclos
 
 
-def construir_ingresos(paciente, movimientos, problemas) -> list[dict]:
-    """Líneas del paciente, la más reciente primero (las sin fecha de derivación, al final)."""
+def construir_ingresos(paciente, movimientos, problemas, catalogo=None) -> list[dict]:
+    """Líneas del paciente, la más reciente primero (las sin fecha de derivación, al final).
+
+    Cada línea de diagnóstico trae su categoría (`catalogo` es `{diagnóstico normalizado: categoría}`;
+    sin él solo actúan las reglas) y si esa categoría es provisoria (`a_revisar`).
+    """
     estados = dict(Paciente.Estado.choices)
     estados_problema = dict(ProblemaPaciente.Estado.choices)
     categorias = dict(Paciente.Categoria.choices)
     en_estado_final = paciente.estado in ESTADOS_FINALES
-    texto = _lineas_de_texto(paciente.diagnostico)
+    catalogo = catalogo if catalogo is not None else {}
+    texto = []
+    for linea in _lineas_de_texto(paciente.diagnostico):
+        clasificacion = clasificar_linea(linea, catalogo)
+        texto.append({
+            "texto": linea,
+            "categoria": clasificacion.categoria,
+            "categoria_label": categorias.get(clasificacion.categoria, clasificacion.categoria),
+            "a_revisar": a_revisar(clasificacion),
+        })
 
     ciclos = _ciclos(movimientos)
     entradas: list[tuple] = []  # (fecha de derivación, secuencia, línea)
@@ -115,7 +129,7 @@ def construir_ingresos(paciente, movimientos, problemas) -> list[dict]:
 
         entradas.append((derivacion, secuencia, {
             "tipo": INGRESO if es_primero else REINGRESO,
-            "diagnostico": list(texto),
+            "diagnostico": [dict(d) for d in texto],
             "categoria": paciente.categoria,
             "categoria_label": categorias.get(paciente.categoria, paciente.categoria),
             "fecha_derivacion": derivacion,
@@ -136,7 +150,12 @@ def construir_ingresos(paciente, movimientos, problemas) -> list[dict]:
         responsable, responsable_id = _persona(problema.kine_asignado)
         entradas.append((problema.fecha_derivacion, desplazamiento, {
             "tipo": OTRA_DERIVACION,
-            "diagnostico": [problema.diagnostico],
+            "diagnostico": [{
+                "texto": problema.diagnostico,
+                "categoria": problema.categoria,
+                "categoria_label": categorias.get(problema.categoria, problema.categoria),
+                "a_revisar": False,
+            }],
             "categoria": problema.categoria,
             "categoria_label": categorias.get(problema.categoria, problema.categoria),
             "fecha_derivacion": problema.fecha_derivacion,

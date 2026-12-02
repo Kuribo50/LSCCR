@@ -61,7 +61,7 @@ class ConstruirIngresosTests(SimpleTestCase):
         self.assertTrue(linea["vigente"])
         self.assertEqual(linea["responsable"], "")
         self.assertIsNone(linea["responsable_id"])
-        self.assertEqual(linea["diagnostico"], ["GONARTROSIS"])
+        self.assertEqual([d["texto"] for d in linea["diagnostico"]], ["GONARTROSIS"])
         self.assertEqual(linea["categoria"], "OA_MENOS65")
         self.assertEqual(linea["categoria_label"], Paciente.Categoria.OA_MENOS65.label)
         self.assertEqual(linea["estado"], "PENDIENTE")
@@ -157,7 +157,7 @@ class ConstruirIngresosTests(SimpleTestCase):
     def test_diagnostico_de_varias_lineas_se_separa(self):
         p = paciente(diagnostico="GONARTROSIS\n\nSD DOLOROSO NO TRAUMÁTICO\n")
         linea = construir_ingresos(p, [], [])[0]
-        self.assertEqual(linea["diagnostico"], ["GONARTROSIS", "SD DOLOROSO NO TRAUMÁTICO"])
+        self.assertEqual([d["texto"] for d in linea["diagnostico"]], ["GONARTROSIS", "SD DOLOROSO NO TRAUMÁTICO"])
 
     def test_cada_problema_es_otra_derivacion(self):
         sin_tomar = problema(id=1)
@@ -174,7 +174,7 @@ class ConstruirIngresosTests(SimpleTestCase):
         self.assertEqual((a["responsable"], a["responsable_id"]), ("", None))
         self.assertEqual(a["estado"], "POR_TOMAR")
         self.assertEqual(a["estado_label"], "Por tomar")
-        self.assertEqual(a["diagnostico"], ["SD DOLOROSO NO TRAUMÁTICO"])
+        self.assertEqual([d["texto"] for d in a["diagnostico"]], ["SD DOLOROSO NO TRAUMÁTICO"])
         self.assertEqual(a["categoria_label"], Paciente.Categoria.SDNT.label)
         b = por_id[2]
         self.assertEqual(b["fecha_ingreso"], date(2026, 11, 20))
@@ -218,7 +218,7 @@ class DiagnosticosEndpointTests(APITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual([l["tipo"] for l in r.data], ["OTRA_DERIVACION", "INGRESO"])
         self.assertEqual(r.data[0]["problema_id"], problema.id)
-        self.assertEqual(r.data[1]["diagnostico"], ["Lumbago"])
+        self.assertEqual([d["texto"] for d in r.data[1]["diagnostico"]], ["Lumbago"])
 
     def test_un_reingreso_real_aparece_como_linea_nueva(self):
         for estado in (Paciente.Estado.INGRESADO, Paciente.Estado.ALTA_MEDICA, Paciente.Estado.PENDIENTE):
@@ -312,3 +312,53 @@ class ConstruirIngresosCorreccionesTests(SimpleTestCase):
         lineas = construir_ingresos(paciente(), [], [cerrado])
         self.assertEqual(next(l for l in lineas if l["problema_id"])["notas_cierre"], "Se atiende en otro centro")
         self.assertEqual(next(l for l in lineas if l["tipo"] == "INGRESO")["notas_cierre"], "")
+
+
+class CategoriaPorLineaDeDiagnosticoTests(SimpleTestCase):
+    def test_cada_linea_de_diagnostico_trae_su_categoria(self):
+        p = paciente(diagnostico="GONARTROSIS\nLUMBAGO")
+        linea = construir_ingresos(p, [], [])[0]
+        self.assertEqual(
+            [(d["texto"], d["categoria"], d["categoria_label"]) for d in linea["diagnostico"]],
+            [("GONARTROSIS", "OA_MENOS65", "Artrosis"), ("LUMBAGO", "LUMBAGOS", "Lumbagos")],
+        )
+
+    def test_el_catalogo_decide_la_categoria_de_la_linea(self):
+        p = paciente(diagnostico="Cervicalgia")
+        con_catalogo = construir_ingresos(p, [], [], catalogo={"CERVICALGIA": "OTROS_NEUROS"})[0]["diagnostico"][0]
+        self.assertEqual((con_catalogo["categoria"], con_catalogo["a_revisar"]), ("OTROS_NEUROS", False))
+        sin_catalogo = construir_ingresos(p, [], [])[0]["diagnostico"][0]
+        self.assertEqual((sin_catalogo["categoria"], sin_catalogo["a_revisar"]), ("LUMBAGOS", True))
+
+    def test_la_otra_derivacion_trae_la_categoria_del_problema(self):
+        lineas = construir_ingresos(paciente(), [], [problema(diagnostico="SD DOLOROSO NO TRAUMÁTICO", categoria="SDNT")])
+        otra = next(l for l in lineas if l["problema_id"])
+        self.assertEqual(
+            otra["diagnostico"],
+            [{"texto": "SD DOLOROSO NO TRAUMÁTICO", "categoria": "SDNT", "categoria_label": "SDNT", "a_revisar": False}],
+        )
+
+    def test_cada_linea_del_resultado_tiene_su_propia_lista(self):
+        movs = [
+            mov(1, date(2026, 6, 1), "PENDIENTE", "ALTA_MEDICA"),
+            mov(2, date(2026, 9, 1), "ALTA_MEDICA", "PENDIENTE"),
+        ]
+        reingreso, ingreso = construir_ingresos(paciente(), movs, [])
+        self.assertIsNot(reingreso["diagnostico"], ingreso["diagnostico"])
+        self.assertIsNot(reingreso["diagnostico"][0], ingreso["diagnostico"][0])
+
+
+class CategoriaPorLineaEnElEndpointTests(APITestCase):
+    def test_el_endpoint_usa_el_catalogo_de_la_base(self):
+        from apps.pacientes.models import DiagnosticoCatalogo
+
+        DiagnosticoCatalogo.objects.create(diagnostico="LUMBAGO", categoria="LUMBAGOS")
+        kine = crear_kine()
+        self.client.force_authenticate(kine)
+        paciente_real = crear_paciente(diagnostico="Lumbago", categoria="LUMBAGOS")
+        r = self.client.get(f"/api/pacientes/{paciente_real.id}/diagnosticos/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(
+            r.data[0]["diagnostico"],
+            [{"texto": "Lumbago", "categoria": "LUMBAGOS", "categoria_label": "Lumbagos", "a_revisar": False}],
+        )
