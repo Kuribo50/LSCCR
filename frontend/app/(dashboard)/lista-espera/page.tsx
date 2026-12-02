@@ -40,7 +40,7 @@ import { api } from "@/lib/api";
 import { getErrorMessage } from "@/lib/errors";
 import { usePersistentTableState } from "@/lib/tables/usePersistentTableState";
 import { useAPI, unwrapResults } from "@/lib/swr";
-import { categoriasDe, tieneCategoria } from "@/lib/categorias";
+import { categoriasDe, categoriasPrincipalPrimero, tieneCategoria } from "@/lib/categorias";
 import type { Categoria, Estado, Paciente, PaginatedResponse, Prioridad, RiesgoNivel } from "@/lib/types";
 import { CATEGORIA_LABELS, ESTADO_LABELS, PRIORIDAD_LABELS } from "@/lib/types";
 import {
@@ -617,6 +617,7 @@ export default function ListaEsperaPage() {
             patient.prioridad,
             categoriaLabel,
             patient.categoria,
+            ...categoriasDe(patient).map((c) => c.categoria_label),
             patient.sector_cesfam,
             patient.sector_oficial,
             patient.profesional,
@@ -816,7 +817,7 @@ export default function ListaEsperaPage() {
         meta: { label: "Categoría", filterable: true } satisfies ColumnMeta,
         cell: (info) => {
           const paciente = info.row.original.patient;
-          const [primera, ...otras] = categoriasDe(paciente);
+          const [primera, ...otras] = categoriasPrincipalPrimero(paciente);
           const tono = TONO_CATEGORIA[primera.categoria];
           return (
             <span className="inline-flex max-w-full items-center gap-1">

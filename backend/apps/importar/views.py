@@ -21,7 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.pacientes.exports import crear_excel_pacientes, excel_response
-from apps.pacientes.categorias import cargar_catalogo, catalogo_en_uso, categoria_principal, sincronizar_categorias
+from apps.pacientes.categorias import cargar_catalogo, catalogo_en_uso, categoria_principal, sincronizar_categorias, sincronizar_pacientes
 from apps.pacientes.diagnosticos import registrar_diagnosticos
 from apps.pacientes.models import MovimientoPaciente, ObservacionPaciente, Paciente, ProblemaPaciente
 from apps.pacientes.services import (
@@ -950,6 +950,7 @@ def _agregar_diagnosticos_recurrentes(
         Paciente.objects.bulk_update(
             [egresados[pid] for pid in diagnostico_original], ["diagnostico"], batch_size=200
         )
+        sincronizar_pacientes(list(diagnostico_original), catalogo)
     creados = MovimientoPaciente.objects.bulk_create(movimientos, batch_size=200) if movimientos else []
     return {
         "problemas": [p.pk for p in problemas_creados],

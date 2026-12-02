@@ -13,6 +13,7 @@ from rest_framework.response import Response
 
 from apps.usuarios.permissions import IsAdminOrEncargado
 
+from .categorias import sincronizar_pacientes
 from .models import Diagnostico, Paciente
 
 
@@ -111,6 +112,7 @@ def _renombrar_en_pacientes(anterior: str, nuevo: str) -> int:
             paciente.diagnostico = "\n".join(unicas)
             actualizados.append(paciente)
     Paciente.objects.bulk_update(actualizados, ["diagnostico"], batch_size=200)
+    sincronizar_pacientes([p.pk for p in actualizados])
     return len(actualizados)
 
 

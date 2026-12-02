@@ -37,12 +37,12 @@ describe("tieneCategoria", () => {
 });
 
 describe("resumenCategorias", () => {
-  it("primera categoría y cuántas más", () => {
+  it("muestra la categoría principal (no la primera de la planilla) y cuántas más", () => {
     const p: P = {
       categoria: "LUMBAGOS",
       categorias: [fila("OA_MENOS65", "Artrosis"), fila("LUMBAGOS", "Lumbagos"), fila("SDT", "SDT")],
     };
-    expect(resumenCategorias(p)).toEqual({ principal: "Artrosis", otras: 2, aRevisar: false });
+    expect(resumenCategorias(p)).toEqual({ principal: "Lumbagos", otras: 2, aRevisar: false });
   });
   it("avisa si alguna está por revisar", () => {
     const p: P = { categoria: "LUMBAGOS", categorias: [fila("LUMBAGOS", "Lumbagos", true)] };

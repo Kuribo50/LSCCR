@@ -21,7 +21,7 @@ import type {
   Paciente,
   Usuario,
 } from "@/lib/types";
-import { categoriasDe } from "@/lib/categorias";
+import { categoriasPrincipalPrimero } from "@/lib/categorias";
 import { ESTADO_LABELS } from "@/lib/types";
 import { formatearRut } from "@/lib/rut";
 import {
@@ -438,7 +438,7 @@ export default function FichaPaciente({
                   <span className={paciente.edad > 0 ? "font-bold text-slate-900 dark:text-ink-black-50" : "font-medium text-slate-500 dark:text-slate-400"}>{edadTexto}</span>
                   <span className="h-3 w-px bg-slate-200 dark:bg-ink-black-600" aria-hidden="true" />
                   <span className="font-semibold">
-                    {categoriasDe(paciente).map((c, i) => (
+                    {categoriasPrincipalPrimero(paciente).map((c, i) => (
                       <span key={c.categoria}>
                         {i > 0 && ", "}
                         {c.categoria_label}

@@ -31,6 +31,8 @@ from apps.pacientes.models import (
 )
 from apps.usuarios.models import Usuario
 
+from apps.pacientes.categorias import sincronizar_pacientes
+
 from .models import ImportacionMensual
 
 MINUTOS_REVERSION = 10
@@ -140,7 +142,9 @@ def revertir_carga(importacion: ImportacionMensual, usuario) -> dict:
 
     for item in efectos.get("diagnosticos", []):
         # Solo si nadie lo cambió después de la carga.
-        Paciente.objects.filter(id=item["id"], diagnostico=item["nuevo"]).update(diagnostico=item["previo"])
+        revertido = Paciente.objects.filter(id=item["id"], diagnostico=item["nuevo"]).update(diagnostico=item["previo"])
+        if revertido:
+            sincronizar_pacientes([item["id"]])
 
     for item in efectos.get("telefonos", []):
         Paciente.objects.filter(

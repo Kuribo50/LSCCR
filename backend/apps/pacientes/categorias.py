@@ -232,6 +232,18 @@ def catalogo_en_uso(catalogo: dict[str, str]):
         _CATALOGO_EN_USO.reset(token)
 
 
+def sincronizar_pacientes(ids, catalogo: dict[str, str] | None = None) -> None:
+    """Sincroniza las categorías de estos pacientes: para quien cambió el diagnóstico con `update()` o
+    `bulk_update()` (que no pasan por las señales)."""
+    ids = list(ids)
+    if not ids:
+        return
+    if catalogo is None:
+        catalogo = cargar_catalogo()
+    for paciente in Paciente.objects.filter(pk__in=ids):
+        sincronizar_categorias(paciente, catalogo)
+
+
 def sincronizar_categorias(paciente: Paciente, catalogo: dict[str, str] | None = None) -> None:
     """Deja en `CategoriaPaciente` las categorías de los diagnósticos y problemas abiertos del paciente.
 
@@ -278,7 +290,11 @@ MOTIVO_AVISO_PLANILLA = "Aparece en varias hojas de la planilla"
 
 def _nombres_de_categoria() -> dict[str, str]:
     """Nombre normalizado -> categoría: etiquetas actuales, hojas de la planilla y alias antiguos."""
-    nombres = {normalizar_diagnostico(etiqueta): valor for valor, etiqueta in Paciente.Categoria.choices}
+    # "Mayor o igual 65" es un dato de edad y "No categorizado" no es una categoría que asignar.
+    excluidas = {_C.MAS65.value, _C.BORRADOR.value}
+    nombres = {
+        normalizar_diagnostico(etiqueta): valor for valor, etiqueta in Paciente.Categoria.choices if valor not in excluidas
+    }
     nombres.update(HOJA_A_CATEGORIA)
     nombres["OA MENOR 65"] = _C.OA_MENOS65.value
     return nombres

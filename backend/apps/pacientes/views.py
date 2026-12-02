@@ -70,7 +70,7 @@ from .services import (
     prioridad_normalizada,
     validar_transicion_estado,
 )
-from .categorias import cargar_catalogo
+from .categorias import cargar_catalogo, sincronizar_pacientes
 from .ingresos import construir_ingresos
 from .riesgo import ESTADOS_ACTIVOS, evaluar_riesgo
 from .lugares import registrar_lugar
@@ -1540,6 +1540,7 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             nuevos = Paciente.objects.bulk_create(creados, batch_size=200)
             for paciente in nuevos:
                 Paciente.objects.filter(pk=paciente.pk).update(id_ccr=f"CCR-{paciente.pk:04d}")
+            sincronizar_pacientes([p.pk for p in nuevos])
             importados = len(nuevos)
 
         logger.info(

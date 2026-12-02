@@ -11,21 +11,28 @@ def paciente_pre_save(sender, instance: Paciente, **kwargs):
     if not instance.pk:
         instance._estado_anterior = None
         instance._diagnostico_anterior = None
+        instance._categoria_anterior = None
         return
     try:
-        previo = Paciente.objects.only("estado", "diagnostico").get(pk=instance.pk)
+        previo = Paciente.objects.only("estado", "diagnostico", "categoria").get(pk=instance.pk)
         instance._estado_anterior = previo.estado
         instance._diagnostico_anterior = previo.diagnostico
+        instance._categoria_anterior = previo.categoria
     except Paciente.DoesNotExist:
         instance._estado_anterior = None
         instance._diagnostico_anterior = None
+        instance._categoria_anterior = None
 
 
 @receiver(post_save, sender=Paciente)
 def paciente_post_save(sender, instance: Paciente, created: bool, **kwargs):
-    # Las categorías se sincronizan al crear al paciente o al cambiar su diagnóstico.
+    # Las categorías se sincronizan al crear al paciente o al cambiar su diagnóstico o su categoría principal.
     # (El `bulk_create` del importador y los comandos con `update()` no pasan por aquí.)
-    if not kwargs.get("raw") and (created or getattr(instance, "_diagnostico_anterior", None) != instance.diagnostico):
+    if not kwargs.get("raw") and (
+        created
+        or getattr(instance, "_diagnostico_anterior", None) != instance.diagnostico
+        or getattr(instance, "_categoria_anterior", None) != instance.categoria
+    ):
         sincronizar_categorias(instance)
 
     estado_anterior = getattr(instance, "_estado_anterior", None)

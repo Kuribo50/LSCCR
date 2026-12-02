@@ -51,9 +51,16 @@ export function tieneCategoria(paciente: CategoriasDePaciente, elegidas: string[
   return categoriasDe(paciente).some((c) => elegidas.includes(c.categoria));
 }
 
-/** Para una celda compacta: la primera categoría, cuántas más tiene y si alguna está por revisar. */
+/** Las categorías con la principal del paciente primero (la que se ve en el resto de la app). */
+export function categoriasPrincipalPrimero(paciente: CategoriasDePaciente): CategoriaDePaciente[] {
+  const todas = categoriasDe(paciente);
+  const principal = todas.find((c) => c.categoria === paciente.categoria);
+  return principal ? [principal, ...todas.filter((c) => c !== principal)] : todas;
+}
+
+/** Para una celda compacta: la categoría principal, cuántas más tiene y si alguna está por revisar. */
 export function resumenCategorias(paciente: CategoriasDePaciente): { principal: string; otras: number; aRevisar: boolean } {
-  const categorias = categoriasDe(paciente);
+  const categorias = categoriasPrincipalPrimero(paciente);
   return {
     principal: categorias[0].categoria_label,
     otras: categorias.length - 1,
