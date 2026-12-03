@@ -22,6 +22,7 @@ import type {
 } from "@/lib/types";
 import FichaPaciente from "./FichaPaciente";
 import CommandPalette from "./CommandPalette";
+import VersionApp from "./VersionApp";
 import { esEncargado } from "@/lib/roles";
 import { ORDEN_SECCIONES, SECTION_LABELS, menuParaUsuario, type CountKey, type Item } from "@/lib/menu";
 
@@ -394,6 +395,7 @@ export default function Sidebar({
         )}
 
         <SidebarNav items={items} pathname={pathname} counts={counts} compact={compact} />
+        <VersionApp corta={compact} className={classes("mt-auto shrink-0 py-2", compact ? "text-center" : "px-4")} />
       </aside>
 
       <ModalOverlay
@@ -424,6 +426,7 @@ export default function Sidebar({
                 </div>
 
                 <SidebarNav items={items} pathname={pathname} counts={counts} compact={false} onNavigate={close} />
+                <VersionApp className="mt-auto shrink-0 px-4 py-2" />
               </>
             )}
           </Dialog>

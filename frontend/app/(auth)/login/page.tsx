@@ -13,6 +13,7 @@ import LoaderKine from "@/components/LoaderKine";
 import logoHorizontal from "../../../public/logoHorizontal.png";
 import type { IconType } from "react-icons";
 import { FiActivity, FiAlertCircle, FiArrowRight, FiCheck, FiEye, FiEyeOff, FiLock, FiMoon, FiShield, FiSun, FiUploadCloud, FiUser } from "react-icons/fi";
+import VersionApp from "@/components/VersionApp";
 
 const IS_DEMO = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 const DEMO_PASSWORD = "Ccr2025*";
@@ -241,6 +242,7 @@ export default function LoginPage() {
             </form>
 
             <p className="mt-6 text-center text-[12px] font-medium text-[color:var(--text-subtle)]">¿Olvidaste tu contraseña? Pide al administrador que la reinicie.</p>
+            <VersionApp className="mt-3 text-center" />
           </motion.div>
         </main>
       </motion.div>
