@@ -25,4 +25,7 @@ class Command(BaseCommand):
         for texto in Paciente.objects.exclude(diagnostico="").values_list("diagnostico", flat=True):
             registrar_diagnosticos(texto)
 
+        # Varias categorías por paciente: crea las filas que falten (no duplica).
+        call_command("rellenar_categorias", aplicar=True, stdout=self.stdout)
+
         self.stdout.write(self.style.SUCCESS("Demo lista. Entra con RUT 66666666K y clave Ccr2025*."))

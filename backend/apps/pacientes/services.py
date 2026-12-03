@@ -273,7 +273,7 @@ def confirmar_problema(
     problema.confirmado_por = usuario
     problema.fecha_confirmacion = timezone.now()
     problema.save()
-    _registrar_movimiento_problema(problema, usuario, "Problema confirmado")
+    _registrar_movimiento_problema(problema, usuario, "Diagnóstico confirmado")
     return problema
 
 
@@ -288,7 +288,7 @@ def descartar_problema(problema: ProblemaPaciente, usuario, notas: str) -> Probl
     problema.estado = ProblemaPaciente.Estado.CERRADO
     problema.fecha_cierre = timezone.now()
     problema.save()
-    _registrar_movimiento_problema(problema, usuario, "Problema descartado")
+    _registrar_movimiento_problema(problema, usuario, "Diagnóstico descartado")
     return problema
 
 
@@ -308,7 +308,7 @@ def tomar_problema(problema: ProblemaPaciente, usuario) -> ProblemaPaciente:
     if not tomadas:
         raise ValidationError({"detail": "Este problema ya fue tomado o aún no está confirmado."})
     problema.refresh_from_db()
-    _registrar_movimiento_problema(problema, usuario, "Problema tomado")
+    _registrar_movimiento_problema(problema, usuario, "Diagnóstico tomado")
     return problema
 
 
@@ -319,7 +319,7 @@ def cerrar_problema(problema: ProblemaPaciente, usuario, notas: str) -> Problema
     problema.estado = ProblemaPaciente.Estado.CERRADO
     problema.fecha_cierre = timezone.now()
     problema.save()
-    _registrar_movimiento_problema(problema, usuario, "Problema cerrado")
+    _registrar_movimiento_problema(problema, usuario, "Diagnóstico cerrado")
     return problema
 
 
@@ -348,7 +348,7 @@ def separar_lineas_diagnostico(diagnostico: str, categoria_paciente: str) -> tup
     return principal, [linea for linea in lineas if linea != principal]
 
 
-MENSAJE_EGRESO_CON_PROBLEMAS = "El paciente tiene problemas abiertos: ciérralos o descártalos antes de egresarlo."
+MENSAJE_EGRESO_CON_PROBLEMAS = "El paciente tiene diagnósticos abiertos: ciérralos o descártalos antes de egresarlo."
 
 
 def mensaje_egreso_bloqueado(paciente: Paciente, estado_nuevo: str) -> str | None:

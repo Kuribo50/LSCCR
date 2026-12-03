@@ -465,7 +465,7 @@ type ColumnaId =
 
 const COLUMNAS_TABLA: Array<{ id: ColumnaId; label: string; ancho: number; ordenable?: boolean }> = [
   { id: "paciente", label: "Paciente", ancho: 240, ordenable: true },
-  { id: "problema", label: "Problema", ancho: 320, ordenable: true },
+  { id: "problema", label: "Observación", ancho: 320, ordenable: true },
   { id: "rut", label: "RUT", ancho: 126, ordenable: true },
   { id: "edad", label: "Edad", ancho: 86, ordenable: true },
   { id: "sector", label: "Sector", ancho: 170, ordenable: true },

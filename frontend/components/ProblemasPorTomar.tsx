@@ -33,7 +33,7 @@ export default function ProblemasPorTomar({ usuario }: { usuario: Usuario }) {
       );
       setItems(unwrapResults(datos));
     } catch (e) {
-      toastError(getErrorMessage(e, "No se pudieron cargar los problemas por tomar."));
+      toastError(getErrorMessage(e, "No se pudieron cargar los diagnósticos por tomar."));
     }
   }, [toastError]);
 
@@ -65,7 +65,7 @@ export default function ProblemasPorTomar({ usuario }: { usuario: Usuario }) {
         className="flex w-full items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-blue-500/30"
       >
         <FiLayers size={14} className="text-blue-600 dark:text-blue-300" aria-hidden="true" />
-        <span className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">Problemas por tomar</span>
+        <span className="text-[13px] font-extrabold text-slate-900 dark:text-ink-black-50">Diagnósticos por tomar</span>
         <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700 dark:bg-blue-500/20 dark:text-blue-100">
           {cantidad}
         </span>
@@ -80,7 +80,7 @@ export default function ProblemasPorTomar({ usuario }: { usuario: Usuario }) {
             <thead className="text-[11px] uppercase text-slate-500 dark:text-ink-black-300">
               <tr>
                 <th className="py-1 pr-3 font-semibold">Paciente</th>
-                <th className="py-1 pr-3 font-semibold">Problema</th>
+                <th className="py-1 pr-3 font-semibold">Diagnóstico</th>
                 <th className="py-1 pr-3 font-semibold">Categoría</th>
                 <th className="py-1 pr-3 font-semibold">Derivado</th>
                 <th className="py-1 pr-3 text-right font-semibold">Días</th>

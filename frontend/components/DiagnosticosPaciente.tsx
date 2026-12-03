@@ -19,10 +19,10 @@ const CLASE_TIPO: Record<TipoIngreso, string> = {
 };
 
 const TEXTO_ACCION: Record<AccionProblema, { boton: string; ok: string }> = {
-  confirmar: { boton: "Confirmar", ok: "Problema confirmado: ya aparece en la lista de espera." },
-  descartar: { boton: "Descartar", ok: "Problema descartado." },
-  tomar: { boton: "Tomar", ok: "Problema tomado." },
-  cerrar: { boton: "Cerrar", ok: "Problema cerrado." },
+  confirmar: { boton: "Confirmar", ok: "Diagnóstico confirmado: ya aparece en la lista de espera." },
+  descartar: { boton: "Descartar", ok: "Diagnóstico descartado." },
+  tomar: { boton: "Tomar", ok: "Diagnóstico tomado." },
+  cerrar: { boton: "Cerrar", ok: "Diagnóstico cerrado." },
 };
 
 const CAMPO =

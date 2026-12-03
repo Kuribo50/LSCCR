@@ -264,7 +264,7 @@ class BloqueoEgresoTests(APITestCase):
         r = self._cambiar(paciente, "ALTA_MEDICA")
 
         self.assertEqual(r.status_code, 400)
-        self.assertIn("problemas abiertos", r.data["detail"])
+        self.assertIn("diagnósticos abiertos", r.data["detail"])
         paciente.refresh_from_db()
         self.assertEqual(paciente.estado, Paciente.Estado.INGRESADO)
 
