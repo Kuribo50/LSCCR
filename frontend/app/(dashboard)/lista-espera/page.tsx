@@ -314,6 +314,8 @@ export default function ListaEsperaPage() {
       params.set("alerta", alertaActiva);
     } else {
       params.set("estado", LISTA_ESPERA_ESTADOS.join(","));
+      // Los pacientes ya tomados por un profesional pasan a sus Llamados y dejan la lista.
+      params.set("sin_asignar", "1");
     }
     if (mes) params.set("mes", mes);
     if (anio) params.set("anio", anio);
@@ -631,27 +633,6 @@ export default function ListaEsperaPage() {
 
   const columns = useMemo(
     () => [
-      ...(user?.rol === "ADMIN"
-        ? [
-            columnHelper.accessor("responsable", {
-              header: "Profesional",
-              enableColumnFilter: true,
-              filterFn: multiSelectFilter,
-              enableResizing: true,
-              size: 132,
-              minSize: 108,
-              meta: { label: "Profesional", filterable: true } satisfies ColumnMeta,
-              cell: (info) => (
-                <div
-                  className={`truncate ${info.getValue() ? "font-semibold text-slate-800 dark:text-ink-black-100" : "font-medium text-slate-500"}`}
-                  title={info.getValue() || "Sin responsable"}
-                >
-                  {info.getValue() || "Sin asignar"}
-                </div>
-              ),
-            }),
-          ]
-        : []),
       columnHelper.accessor("nombre", {
         header: "Paciente",
         enableColumnFilter: true,
@@ -867,7 +848,7 @@ export default function ListaEsperaPage() {
         },
       }),
     ],
-    [user?.rol],
+    [],
   );
 
   // useReactTable devuelve funciones no memoizables; el React Compiler omite este componente a propósito.
@@ -924,7 +905,6 @@ export default function ListaEsperaPage() {
       riesgoAlto: cuenta((r) => r.original.riesgo === "ALTO"),
       mediana,
       masDe6Meses: cuenta((r) => r.original.dias_en_lista >= 180),
-      sinProfesional: cuenta((r) => !r.original.patient.kine_asignado),
     };
   })();
   const filtroPrioridadAlta = quickFilters.prioridad.length === 1 && quickFilters.prioridad[0] === "ALTA";
@@ -1278,7 +1258,6 @@ export default function ListaEsperaPage() {
       {!error && hasHydrated && !loading && (
         <ResumenEspera
           resumen={resumen}
-          mostrarSinProfesional={user?.rol === "ADMIN" || !!user?.es_encargado}
           filtroPrioridadAlta={filtroPrioridadAlta}
           filtroRiesgoAlto={filtroRiesgoAlto}
           onPrioridadAlta={() =>
@@ -1630,14 +1609,12 @@ export default function ListaEsperaPage() {
 
 function ResumenEspera({
   resumen,
-  mostrarSinProfesional,
   filtroPrioridadAlta,
   filtroRiesgoAlto,
   onPrioridadAlta,
   onRiesgoAlto,
 }: {
-  resumen: { total: number; alta: number; riesgoAlto: number; mediana: number; masDe6Meses: number; sinProfesional: number };
-  mostrarSinProfesional: boolean;
+  resumen: { total: number; alta: number; riesgoAlto: number; mediana: number; masDe6Meses: number };
   filtroPrioridadAlta: boolean;
   filtroRiesgoAlto: boolean;
   onPrioridadAlta: () => void;
@@ -1664,9 +1641,6 @@ function ResumenEspera({
     },
     { label: "Espera mediana", valor: `${resumen.mediana} d`, detalle: "la mitad espera más", ayuda: "La mitad espera menos que esto y la otra mitad, más." },
     { label: "Más de 6 meses", valor: resumen.masDe6Meses.toLocaleString("es-CL"), detalle: pct(resumen.masDe6Meses), ayuda: "Pacientes con 180 días o más en lista." },
-    ...(mostrarSinProfesional
-      ? [{ label: "Sin profesional", valor: resumen.sinProfesional.toLocaleString("es-CL"), detalle: pct(resumen.sinProfesional), ayuda: "Aún no tienen responsable asignado." }]
-      : []),
   ];
   return (
     <section

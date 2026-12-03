@@ -1007,7 +1007,7 @@ class PacienteWorkflowTests(APITestCase):
         self.assertEqual(response.data["pendientes"], 2)
         self.assertEqual(response.data["rescate"], 1)
         self.assertEqual(response.data["ingresados"], 1)
-        self.assertEqual(response.data["lista_espera_global"], 3)
+        self.assertEqual(response.data["lista_espera_global"], 1)
         self.assertEqual(response.data["sin_asignar"], 2)
         self.assertEqual(response.data["asignados_activos"], 3)
         self.assertEqual(response.data["mios_activos"], 0)
@@ -1036,7 +1036,7 @@ class PacienteWorkflowTests(APITestCase):
         self.assertEqual(response.data["pendientes"], 1)
         self.assertEqual(response.data["rescate"], 1)
         self.assertEqual(response.data["ingresados"], 1)
-        self.assertEqual(response.data["lista_espera_global"], 4)
+        self.assertEqual(response.data["lista_espera_global"], 1)
         self.assertEqual(response.data["sin_asignar"], 1)
         self.assertEqual(response.data["asignados_activos"], 4)
         self.assertEqual(response.data["mios_activos"], 3)
@@ -2198,3 +2198,39 @@ class PerfilHistoriaTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["historia"], [])
         self.assertEqual(response.data["notas_fijadas"], [])
+
+
+class TomarPacienteListaEsperaTests(APITestCase):
+    """Cualquier profesional toma un paciente libre y este deja la lista de espera."""
+
+    def setUp(self):
+        self.kine = Usuario.objects.create_user(rut="44444444-4", password="x", nombre="Kine Comun", rol=Usuario.Rol.KINE)
+        self.otro = Usuario.objects.create_user(rut="55555555-5", password="x", nombre="Otro Kine", rol=Usuario.Rol.KINE)
+        self.paciente = Paciente.objects.create(
+            fecha_derivacion=timezone.localdate(), percapita_desde="CESFAM", nombre="Libre", rut="90000099-1",
+            edad=40, diagnostico="Lumbago", profesional="KINESIOLOGO", prioridad=Paciente.Prioridad.MODERADA,
+            categoria=Paciente.Categoria.LUMBAGOS, estado=Paciente.Estado.PENDIENTE,
+        )
+
+    def _lista_espera(self):
+        r = self.client.get("/api/pacientes/?estado=PENDIENTE,RESCATE&sin_asignar=1")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        datos = r.data["results"] if isinstance(r.data, dict) else r.data
+        return {p["id"] for p in datos}
+
+    def test_profesional_no_encargado_toma_y_sale_de_la_lista(self):
+        self.client.force_authenticate(self.kine)
+        self.assertIn(self.paciente.id, self._lista_espera())
+        r = self.client.post(f"/api/pacientes/{self.paciente.id}/asignar/")
+        self.assertEqual(r.status_code, status.HTTP_200_OK)
+        self.paciente.refresh_from_db()
+        self.assertEqual(self.paciente.kine_asignado, self.kine)
+        self.assertNotIn(self.paciente.id, self._lista_espera())
+
+    def test_ya_tomado_no_lo_toma_otro(self):
+        self.client.force_authenticate(self.kine)
+        self.client.post(f"/api/pacientes/{self.paciente.id}/asignar/")
+        self.client.force_authenticate(self.otro)
+        r = self.client.post(f"/api/pacientes/{self.paciente.id}/asignar/")
+        self.assertEqual(r.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertNotIn(self.paciente.id, self._lista_espera())

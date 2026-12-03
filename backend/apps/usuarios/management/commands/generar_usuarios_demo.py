@@ -17,6 +17,8 @@ USUARIOS_DEMO = [
         "rut": "22222222K",
         "nombre": "Sebastián Campos",
         "rol": Usuario.Rol.KINE,
+        # Profesional encargado en la demo, junto a Mane Sáez.
+        "es_encargado": True,
         "password": "Ccr2025*",
         "is_active": True,
         "is_staff": False,

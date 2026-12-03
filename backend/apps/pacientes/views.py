@@ -266,7 +266,8 @@ class PacienteViewSet(BloqueaMedicoMixin, viewsets.ModelViewSet):
             ),
         )
         resumen_global = base.aggregate(
-            lista_espera_global=Count("id", filter=cola_base),
+            # Lista de espera: solo los que aún no toma ningún profesional.
+            lista_espera_global=Count("id", filter=cola_base & Q(kine_asignado__isnull=True)),
             sin_asignar=Count("id", filter=Q(kine_asignado__isnull=True)),
             asignados_activos=Count("id", filter=activos_asignados),
             mios_activos=Count("id", filter=activos_mios),

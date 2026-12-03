@@ -308,7 +308,7 @@ function InicioOperativo() {
             tono="blue"
             label="En lista de espera"
             value={resumen.lista_espera_global ?? resumen.pendientes + resumen.rescate}
-            detalle="Pendientes y en rescate"
+            detalle="Aún sin profesional"
           />
           <Kpi
             href="/calendario"
